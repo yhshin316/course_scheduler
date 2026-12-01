@@ -2407,10 +2407,10 @@ function WorkspaceApp({ user, onLogout }) {
                     <summary>Sample format and column guide</summary>
                     <p>Download Excel workbook with sheets named <b>CourseOfferings</b>, <b>Instructors</b>, <b>InstructorAvailability</b>, <b>Rooms</b>, and <b>Constraints</b>. The selected semester ({semester}) is applied to courses and availability. RoomAvailability remains an optional extra sheet. Manage university scheduling blocks in Schedule Settings.</p>
                     <div className="import-template-buttons">
-                      <a className="sample-workbook-download" href="/Sample.ScheduleSpark.xlsx" download>Download Excel sample</a>
+                      <a className="sample-workbook-download" href="/ScheduleSpark_dummy_availability_corrected.xlsx" download>Download Excel sample</a>
                     </div>
                     <div className="import-format-notes">
-                    <p><b>CourseOfferings:</b> Semester, CourseCode, CourseTitle, Credits, HistoricalEnrollment, PredictedEnrollment, NumberOfSections, RequiredEquipment, CrossListedWith, CoLocationGroup, InstructorEmail, RoomNumber</p>
+                    <p><b>CourseOfferings:</b> Semester, CourseCode, CourseTitle, Credits, HistoricalEnrollment, PredictedEnrollment, NumberOfSections, RequiredEquipment, CrossListedWith, CoLocationGroup</p>
                       <p><b>Instructors:</b> InstructorEmail, InstructorName, AcademicRank, QualifiedCourses, PreferredCourses, PreferredTimeBlocks, MaximumCourseLoad, PrefersBackToBack. Email is required and normalized to lowercase.</p>
                       <p><b>InstructorAvailability:</b> InstructorEmail or InstructorName, Day, TimeBlock. Either identifier works; if both are present, email is matched first. Semester is optional and, when supplied, must match the selected semester.</p>
                       <p><b>Rooms:</b> RoomNumber, Building, Capacity, RoomType, Equipment</p>
