@@ -722,6 +722,26 @@ function WorkspaceApp({ user, onLogout }) {
           (constraint.id || constraint._id) === id ? updated : constraint,
         ),
       }))
+
+      if (draft) {
+        setConflicts([])
+        setValidationStatus('pending')
+        setValidationLoading(true)
+        try {
+          const validation = await request('/api/schedules/validate', {
+            method: 'POST',
+            body: JSON.stringify({ draft }),
+          })
+          setConflicts(validation.errors || [])
+          setValidationStatus(validation.isValid ? 'valid' : 'issues')
+        } catch (validationError) {
+          toast.error(`Constraint saved, but review could not refresh: ${validationError.message}. Run validation again.`)
+          return
+        } finally {
+          setValidationLoading(false)
+        }
+      }
+
       toast.success(`${updated.name || 'Rule'} ${updated.enabled ? 'enabled' : 'disabled'}.`)
     } catch (error) {
       toast.error(`Could not update rule: ${error.message}`)
@@ -2600,7 +2620,7 @@ function WorkspaceApp({ user, onLogout }) {
                               const roomNumber = section.roomNumber || 'Room unassigned'
                               return <button
                                 type="button"
-                                className={`schedule-grid-course ${scheduleCourseColors.get(String(section.courseCode || '').trim().toUpperCase()) || ''}${courseConflict ? ' has-scheduling-conflict' : ''}`}
+                                className={`schedule-grid-course ${scheduleCourseColors.get(String(section.courseCode || '').trim().toUpperCase()) || ''}${courseConflict ? ' has-scheduling-conflict' : ''}${sectionDuration(section) === 170 ? ' has-next-block' : ''}`}
                                 key={`${section.courseCode}-${section.sectionNumber || index}`}
                                 onClick={() => startEdit(section)}
                                 aria-label={`Edit ${section.courseCode}, ${courseTitle}, Lecture, ${meetingPattern}, ${day} ${meetingTime}, ${instructorName}, ${roomNumber}${courseConflict ? ', scheduling conflict' : ''}`}
@@ -2622,7 +2642,38 @@ function WorkspaceApp({ user, onLogout }) {
                                   <span><b>Time</b>{day} · {meetingTime}</span>
                                 </span>
                               </button>
-                            }) : continuingSections.length ? continuingSections.map((section, index) => <button type="button" className={`schedule-grid-course schedule-grid-course-continuation ${scheduleCourseColors.get(String(section.courseCode || '').trim().toUpperCase()) || ''}${courseHasConflict(section.courseCode, conflictCourseCodes) ? ' has-scheduling-conflict' : ''}`} key={`${section.courseCode}-${section.sectionNumber || index}-continues`} onClick={() => startEdit(section)} aria-label={`Edit ${section.courseCode}, meeting continues through ${formatScheduleTimeBlock(block.timeBlock, workspace.scheduleBlocks)}`}><span className="schedule-grid-course-topline"><strong>{section.courseCode}</strong><span className="schedule-grid-pattern">Continues</span></span><span className="schedule-grid-course-detail">Continues from previous block</span></button>) : isUnavailable ? <span className="schedule-grid-blocked-label" role="img" aria-label={`${day}, ${block.label || formatScheduleTimeBlock(block.timeBlock, workspace.scheduleBlocks)}: ${isReserved ? (block.reservationLabel || 'Reserved') : 'Unavailable'}`} title={isReserved ? (block.reservationLabel || 'Reserved') : 'Unavailable by university schedule'}><i aria-hidden="true" /></span> : null}
+                            }) : continuingSections.length ? continuingSections.map((section, index) => {
+                              const offering = scheduleOfferingsByCode.get(String(section.courseCode || '').trim().toUpperCase())
+                              const courseTitle = section.courseTitle || offering?.courseTitle || 'Course title unavailable'
+                              const instructorName = section.instructorName || 'Instructor unassigned'
+                              const roomNumber = section.roomNumber || 'Room unassigned'
+                              const courseConflict = courseHasConflict(section.courseCode, conflictCourseCodes)
+                              return <button
+                                type="button"
+                                className={`schedule-grid-course schedule-grid-course-continuation has-previous-block ${scheduleCourseColors.get(String(section.courseCode || '').trim().toUpperCase()) || ''}${courseConflict ? ' has-scheduling-conflict' : ''}`}
+                                key={`${section.courseCode}-${section.sectionNumber || index}-continues`}
+                                onClick={() => startEdit(section)}
+                                aria-label={`Edit ${section.courseCode}, ${courseTitle}, second block of ${formatSectionMeetingTime(section, workspace.scheduleBlocks)}, ${instructorName}, ${roomNumber}${courseConflict ? ', scheduling conflict' : ''}`}
+                                title="Second block of this course meeting. Click to edit."
+                              >
+                                <span className="schedule-grid-course-topline">
+                                  <strong>{section.courseCode}</strong>
+                                  <span className="course-badges">
+                                    {courseConflict && <i className="course-conflict-dot" role="img" aria-label="Scheduling conflict" title="Scheduling conflict" />}
+                                    <span className="schedule-grid-type">Lecture</span>
+                                  </span>
+                                </span>
+                                <span className="schedule-grid-course-title">{courseTitle}</span>
+                                <span className="schedule-grid-course-instructor"><i aria-hidden="true">◉</i>{instructorName}</span>
+                                <span className="schedule-grid-course-tooltip" aria-hidden="true">
+                                  <strong>{section.courseCode} <span>·</span> {courseTitle}</strong>
+                                  <span><b>Instructor</b>{instructorName}</span>
+                                  <span><b>Meeting</b>Second consecutive block</span>
+                                  <span><b>Room</b>{roomNumber}</span>
+                                  <span><b>Time</b>{day} · {formatScheduleTimeBlock(block.timeBlock, workspace.scheduleBlocks)}</span>
+                                </span>
+                              </button>
+                            }) : isUnavailable ? <span className="schedule-grid-blocked-label" role="img" aria-label={`${day}, ${block.label || formatScheduleTimeBlock(block.timeBlock, workspace.scheduleBlocks)}: ${isReserved ? (block.reservationLabel || 'Reserved') : 'Unavailable'}`} title={isReserved ? (block.reservationLabel || 'Reserved') : 'Unavailable by university schedule'}><i aria-hidden="true" /></span> : null}
                           </td>
                         })}
                       </tr>
