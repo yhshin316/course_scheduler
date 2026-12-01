@@ -1127,7 +1127,10 @@ function WorkspaceApp({ user, onLogout }) {
     `${item.name || ''} ${item.type || ''} ${item.priority || ''} ${item.description || ''} ${item.enabled === true || item.enabled === 'true' || item.enabled === 1 ? 'enabled active' : 'disabled inactive'}`
       .toLowerCase().includes(constraintSearch.toLowerCase())
   )), [workspace.constraints, constraintSearch]);
-  const semesterSavedDrafts = useMemo(() => savedDrafts.filter((item) => item.semester === semester), [savedDrafts, semester]);
+  const semesterSavedDrafts = useMemo(() => savedDrafts
+    .filter((item) => item.semester === semester)
+    .sort((left, right) => (Date.parse(right.lastModifiedAtUtc || right.createdAtUtc || '') || 0) - (Date.parse(left.lastModifiedAtUtc || left.createdAtUtc || '') || 0)),
+  [savedDrafts, semester]);
   const filteredSavedDrafts = useMemo(() => semesterSavedDrafts.filter((item) => (
     `${item.name || ''} ${item.semester || ''} ${item.status || ''} ${item.createdAtUtc || ''}`
       .toLowerCase().includes(savedDraftSearch.toLowerCase())
@@ -2106,7 +2109,7 @@ function WorkspaceApp({ user, onLogout }) {
                       <span aria-hidden="true">⌕</span>
                       <input aria-label="Search instructors, courses, or availability" placeholder="Search name, course, or time block" value={instructorSearch} onChange={(event) => setInstructorSearch(event.target.value)} />
                     </label>
-                    <span>Use these details to match teaching assignments.</span>
+                    <span className="instructor-star-legend"><strong aria-hidden="true">★</strong> Starred courses are the instructor’s preferred courses.</span>
                   </div>
                   {workspaceLoading ? (
                     <div className="instructor-empty" role="status" aria-live="polite"><span className="loading-spinner" aria-hidden="true" /><h3>Loading instructor availability…</h3></div>
@@ -2731,7 +2734,12 @@ function WorkspaceApp({ user, onLogout }) {
               ) : semesterSavedDrafts.length ? (
                 <>
                   <label className="saved-search"><span aria-hidden="true">⌕</span><input aria-label="Search saved drafts" placeholder="Search by draft name, semester, or status" value={savedDraftSearch} onChange={(event) => setSavedDraftSearch(event.target.value)} /></label>
-                  <section className="draft-comparison-panel" aria-labelledby="draft-comparison-title">
+                  <details className="draft-comparison-disclosure">
+                    <summary>
+                      <span>Compare saved drafts</span>
+                      <small>Review assignment changes and conflicts between two versions</small>
+                    </summary>
+                    <section className="draft-comparison-panel" aria-labelledby="draft-comparison-title">
                     <div className="draft-comparison-heading">
                       <div>
                         <span className="eyebrow">VERSION REVIEW</span>
@@ -2793,7 +2801,8 @@ function WorkspaceApp({ user, onLogout }) {
                         </div>
                       </div>
                     )}
-                  </section>
+                    </section>
+                  </details>
                   {filteredSavedDrafts.length ? (
                     <div className="saved-draft-grid">
                       {filteredSavedDrafts.map((item) => {

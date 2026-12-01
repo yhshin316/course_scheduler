@@ -27,6 +27,11 @@ function InstructorAvailabilityEditor({
     .split(',')
     .map((course) => course.trim())
     .filter(Boolean)
+  const preferredCourseCodes = new Set(preferredCourses.map((course) => course.toLocaleLowerCase()))
+  const orderedQualifiedCourses = [
+    ...qualifiedCourses.filter((course) => preferredCourseCodes.has(course.toLocaleLowerCase())),
+    ...qualifiedCourses.filter((course) => !preferredCourseCodes.has(course.toLocaleLowerCase())),
+  ]
   const preferredDays = settings.preferredDays ?? []
   const preferredTimeBlocks = settings.preferredTimeBlocks ?? []
   const weekdayBlocks = scheduleBlocks.filter((block) => block.category !== 'Asynchronous')
@@ -72,8 +77,8 @@ function InstructorAvailabilityEditor({
           <span className="instructor-section-label">QUALIFIED TO TEACH</span>
           {qualifiedCourses.length ? (
             <div className="instructor-tags instructor-qualified-tags">
-              {qualifiedCourses.map((course) => {
-                const preferred = preferredCourses.some((item) => item.toLowerCase() === course.toLowerCase())
+              {orderedQualifiedCourses.map((course) => {
+                const preferred = preferredCourseCodes.has(course.toLocaleLowerCase())
                 return (
                   <span className={`instructor-course-preference${preferred ? ' is-preferred' : ''}`} key={course}>
                     <span className="instructor-tag">{course}</span>
@@ -93,7 +98,6 @@ function InstructorAvailabilityEditor({
           ) : (
             <p className="instructor-missing">No course qualifications listed</p>
           )}
-          <p className="instructor-preference-hint">Star qualified courses the instructor would especially like to teach.</p>
         </div>
       </div>
 

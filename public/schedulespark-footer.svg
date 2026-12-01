@@ -1,11 +1,14 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 64" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 380 72" role="img" aria-labelledby="title desc">
   <title id="title">ScheduleSpark</title>
-  <desc id="desc">ScheduleSpark academic scheduling logo</desc>
+  <desc id="desc">ScheduleSpark academic scheduling brand</desc>
   <g transform="translate(4 4)">
-    <rect x="0" y="0" width="56" height="56" rx="15" fill="#eeb211"/>
-    <path d="M16 19h24v25H16z" fill="none" stroke="#46166b" stroke-width="3.5" stroke-linejoin="round"/>
-    <path d="M22 14v10M34 14v10M16 27h24" fill="none" stroke="#46166b" stroke-width="3.5" stroke-linecap="round"/>
-    <path d="m27 33-3 6h5l-1 6 7-9h-5l2-3z" fill="#46166b" stroke="#46166b" stroke-linejoin="round"/>
+    <rect width="64" height="64" rx="18" fill="#eeb211"/>
+    <path d="M18 23a5 5 0 0 1 5-5h24a5 5 0 0 1 5 5v30a5 5 0 0 1-5 5H23a5 5 0 0 1-5-5z" fill="#46166b"/>
+    <path d="M18 29h34M27 14v12M43 14v12" fill="none" stroke="#fff8e5" stroke-linecap="round" stroke-width="3.5"/>
+    <circle cx="28" cy="37" r="2.2" fill="#fff8e5"/>
+    <circle cx="38" cy="37" r="2.2" fill="#fff8e5"/>
+    <circle cx="28" cy="46" r="2.2" fill="#fff8e5"/>
+    <path d="m42 34-2.2 6.2h4.3L42 47l7-9h-4.4l2.1-4z" fill="#eeb211"/>
   </g>
-  <text x="74" y="39" fill="#46166b" font-family="Public Sans, Segoe UI, Arial, sans-serif" font-size="23" font-weight="750" letter-spacing="-.4">ScheduleSpark</text>
+  <text x="82" y="47" fill="#46166b" font-family="Public Sans, Segoe UI, Arial, sans-serif" font-size="25" font-weight="750" letter-spacing="-.8">Schedule<tspan fill="#9b7000">Spark</tspan></text>
 </svg>
