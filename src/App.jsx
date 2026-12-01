@@ -1934,12 +1934,14 @@ function WorkspaceApp({ user, onLogout }) {
       <div className="shell">
         <WorkspaceSidebar
           view={view}
+          planningTab={planningTab}
           conflictCount={conflicts.length}
           isConnected={connected}
           isMobileMenuOpen={mobileNavOpen}
           mobileMenuToggleRef={mobileNavToggleRef}
           onToggleMobileMenu={() => setMobileNavOpen((open) => !open)}
           onNavigate={navigateToView}
+          onOpenPlanningTab={(tab) => { navigateToView('planning'); setPlanningTab(tab) }}
           onOpenSavedDrafts={() => {
             navigateToView('saved')
             loadDrafts()
@@ -1967,19 +1969,6 @@ function WorkspaceApp({ user, onLogout }) {
             onRefresh={loadWorkspace}
             onLogout={onLogout}
           />
-          <SemesterManagement
-            semester={semester}
-            semesters={semesters}
-            semesterForm={semesterForm}
-            semesterDraftCount={semesterDraftCount}
-            offeringCount={workspace.offerings.length}
-            deleteConfirmation={semesterDeleteConfirmation}
-            onChangeForm={updateSemesterForm}
-            onCreate={createSemester}
-            onReviewDeletion={reviewSemesterDeletion}
-            onChangeDeleteConfirmation={setSemesterDeleteConfirmation}
-            onDelete={deleteSemester}
-          />
           {view !== 'print' && <WorkflowProgress
             activeStep={view}
             completedSteps={[
@@ -1991,13 +1980,14 @@ function WorkspaceApp({ user, onLogout }) {
             onSelect={navigateToView}
           />}
           {view !== 'print' && <section className="stats">
-            <StatCard label="Course offerings" value={workspace.offerings.length} />
-            <StatCard label="Instructors" value={workspace.instructors.length} />
-            <StatCard label="Rooms" value={workspace.rooms.length} />
+            <StatCard label="Course offerings" value={workspace.offerings.length} onClick={() => { navigateToView('planning'); setPlanningTab('offerings') }} />
+            <StatCard label="Instructors" value={workspace.instructors.length} onClick={() => { navigateToView('planning'); setPlanningTab('instructors') }} />
+            <StatCard label="Rooms" value={workspace.rooms.length} onClick={() => { navigateToView('planning'); setPlanningTab('rooms') }} />
             <StatCard
               label="Open conflicts"
               value={conflicts.length}
               danger={conflicts.length > 0}
+              onClick={() => navigateToView('conflicts')}
             />
           </section>}
           <div className="navigation-loading" aria-live="polite" aria-atomic="true">
@@ -2013,7 +2003,8 @@ function WorkspaceApp({ user, onLogout }) {
                   ["rooms", "Rooms"],
                   ["constraints", "Constraints"],
                   ["timeblocks", "University Blocks"],
-                  ["import", "Import Data"],
+                  ["import", "Import Spreadsheet"],
+                  ["semesters", "Semesters"],
                 ].map(([key, label]) => (
                   <button
                     className={planningTab === key ? "selected" : ""}
@@ -2025,6 +2016,21 @@ function WorkspaceApp({ user, onLogout }) {
                   </button>
                 ))}
               </div>
+              {planningTab === "semesters" && (
+                <SemesterManagement
+                  semester={semester}
+                  semesters={semesters}
+                  semesterForm={semesterForm}
+                  semesterDraftCount={semesterDraftCount}
+                  offeringCount={workspace.offerings.length}
+                  deleteConfirmation={semesterDeleteConfirmation}
+                  onChangeForm={updateSemesterForm}
+                  onCreate={createSemester}
+                  onReviewDeletion={reviewSemesterDeletion}
+                  onChangeDeleteConfirmation={setSemesterDeleteConfirmation}
+                  onDelete={deleteSemester}
+                />
+              )}
               {planningTab === "offerings" && (
                 <section className="grid">
                   <div className="panel wide">
@@ -2583,7 +2589,7 @@ function WorkspaceApp({ user, onLogout }) {
                               <span className="schedule-grid-course-topline"><strong>{section.courseCode}</strong><span className="course-badges">{courseHasConflict(section.courseCode, conflictCourseCodes) && <i className="course-conflict-dot" role="img" aria-label="Scheduling conflict" title="Scheduling conflict" />}<span className="schedule-grid-pattern">{section.timeBlock === 'ASYNC' ? 'Async' : sectionMeetingDays(section).length > 1 ? sectionMeetingDays(section).map((meetingDay) => DAY_ABBREVIATIONS[meetingDay] || meetingDay).join('/') : 'Once weekly'}</span></span></span>
                               {sectionDuration(section) === 170 && <span className="schedule-grid-course-duration">{formatSectionMeetingTime(section, workspace.scheduleBlocks)}</span>}
                               <span className="schedule-grid-course-detail">{section.roomNumber || 'Room unassigned'} · {section.instructorName || 'Instructor unassigned'}</span>
-                            </button>) : continuingSections.length ? continuingSections.map((section, index) => <button type="button" className={`schedule-grid-course schedule-grid-course-continuation ${scheduleCourseColors.get(String(section.courseCode || '').trim().toUpperCase()) || ''}${courseHasConflict(section.courseCode, conflictCourseCodes) ? ' has-scheduling-conflict' : ''}`} key={`${section.courseCode}-${section.sectionNumber || index}-continues`} onClick={() => startEdit(section)} aria-label={`Edit ${section.courseCode}, meeting continues through ${formatScheduleTimeBlock(block.timeBlock, workspace.scheduleBlocks)}`}><span className="schedule-grid-course-topline"><strong>{section.courseCode}</strong><span className="schedule-grid-pattern">Continues</span></span><span className="schedule-grid-course-detail">Continues from previous block</span></button>) : isUnavailable ? <span className="schedule-grid-blocked-label"><i aria-hidden="true">▣</i>{isReserved ? (block.reservationLabel || 'Reserved') : 'Unavailable'}</span> : null}
+                            </button>) : continuingSections.length ? continuingSections.map((section, index) => <button type="button" className={`schedule-grid-course schedule-grid-course-continuation ${scheduleCourseColors.get(String(section.courseCode || '').trim().toUpperCase()) || ''}${courseHasConflict(section.courseCode, conflictCourseCodes) ? ' has-scheduling-conflict' : ''}`} key={`${section.courseCode}-${section.sectionNumber || index}-continues`} onClick={() => startEdit(section)} aria-label={`Edit ${section.courseCode}, meeting continues through ${formatScheduleTimeBlock(block.timeBlock, workspace.scheduleBlocks)}`}><span className="schedule-grid-course-topline"><strong>{section.courseCode}</strong><span className="schedule-grid-pattern">Continues</span></span><span className="schedule-grid-course-detail">Continues from previous block</span></button>) : isUnavailable ? <span className="schedule-grid-blocked-label"><i aria-hidden="true">▣</i>{isReserved ? (block.reservationLabel || 'Reserved') : ''}</span> : null}
                           </td>
                         })}
                       </tr>

@@ -1,8 +1,8 @@
-export default function StatCard({ label, value, danger = false }) {
+export default function StatCard({ label, value, danger = false, onClick }) {
   return (
-    <div className="stat">
+    <button type="button" className="stat stat-link" onClick={onClick}>
       <span>{label}</span>
       <strong className={danger ? 'danger-text' : ''}>{value}</strong>
-    </div>
+    </button>
   )
 }

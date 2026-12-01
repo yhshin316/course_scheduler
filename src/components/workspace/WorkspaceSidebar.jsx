@@ -1,20 +1,38 @@
+import { useEffect, useState } from 'react'
+
 const NAVIGATION_ITEMS = [
-  { view: 'planning', icon: '▦', label: 'Planning Workspace' },
-  { view: 'schedule', icon: '▤', label: 'Schedule Builder' },
-  { view: 'conflicts', icon: '⚠', label: 'Conflict Review' },
-  { view: 'saved', icon: '▣', label: 'Saved Drafts' },
+  { view: 'schedule', icon: '▤', label: 'Build Schedule' },
+  { view: 'conflicts', icon: '⚠', label: 'Review Conflicts' },
+  { view: 'saved', icon: '▣', label: 'Schedule Drafts' },
+]
+
+const DATA_MANAGEMENT_ITEMS = [
+  { tab: 'offerings', icon: '▧', label: 'Course Offerings' },
+  { tab: 'instructors', icon: '◉', label: 'Instructors' },
+  { tab: 'rooms', icon: '▱', label: 'Rooms' },
+  { tab: 'constraints', icon: '⚙', label: 'Constraints' },
+  { tab: 'import', icon: '⇧', label: 'Import Spreadsheet' },
+  { tab: 'semesters', icon: '▣', label: 'Semesters' },
 ]
 
 export default function WorkspaceSidebar({
   view,
+  planningTab,
   conflictCount,
   isConnected,
   isMobileMenuOpen,
   mobileMenuToggleRef,
   onToggleMobileMenu,
   onNavigate,
+  onOpenPlanningTab,
   onOpenSavedDrafts,
 }) {
+  const [isDataMenuOpen, setIsDataMenuOpen] = useState(view === 'planning')
+
+  useEffect(() => {
+    setIsDataMenuOpen(view === 'planning')
+  }, [view])
+
   function handleNavigation(item) {
     if (item.view === 'saved') {
       onOpenSavedDrafts()
@@ -56,8 +74,43 @@ export default function WorkspaceSidebar({
         className={isMobileMenuOpen ? 'is-open' : ''}
         aria-label="Workspace sections"
       >
+        <div className={`sidebar-data-group${view === 'planning' ? ' is-active' : ''}`}>
+          <button
+            className="sidebar-data-toggle"
+            type="button"
+            aria-expanded={isDataMenuOpen}
+            aria-controls="data-management-menu"
+            onClick={() => setIsDataMenuOpen((open) => !open)}
+          >
+            <span className="sidebar-data-title"><span aria-hidden="true">▦</span> Planning Inputs</span>
+            <span className="sidebar-data-chevron" aria-hidden="true">{isDataMenuOpen ? '⌄' : '›'}</span>
+          </button>
+          {isDataMenuOpen && (
+            <div className="sidebar-data-submenu" id="data-management-menu" aria-label="Data management sections">
+              {DATA_MANAGEMENT_ITEMS.map((item) => {
+                const isActive = view === 'planning' && planningTab === item.tab
+                return (
+                  <button
+                    key={item.tab}
+                    type="button"
+                    className={isActive ? 'active' : ''}
+                    aria-current={isActive ? 'page' : undefined}
+                    onClick={() => onOpenPlanningTab(item.tab)}
+                  >
+                    <span className="sidebar-data-submenu-icon" aria-hidden="true">{item.icon}</span>
+                    <span>{item.label}</span>
+                  </button>
+                )
+              })}
+            </div>
+          )}
+        </div>
         {NAVIGATION_ITEMS.map((item) => {
-          const isActive = view === item.view
+          const isActive = item.view === 'courses'
+            ? view === 'planning' && planningTab === 'offerings'
+            : item.view === 'planning'
+              ? view === 'planning' && planningTab !== 'offerings'
+              : view === item.view
           return (
             <button
               key={item.view}
