@@ -9,6 +9,7 @@ import InstructorFormDialog from './components/workspace/InstructorFormDialog.js
 import InstructorAvailabilityEditor from './components/workspace/InstructorAvailabilityEditor.jsx'
 import StatCard from './components/workspace/StatCard.jsx'
 import WorkflowProgress from './components/workspace/WorkflowProgress.jsx'
+import { buildAssignmentRecommendations } from './utils/assignmentRecommendations.js'
 import { clearSession, getSessionToken, getSessionUser, logout } from './services/authService.js'
 import "./App.css";
 
@@ -81,9 +82,10 @@ function formatAvailabilityLabel(value, blocks = []) {
   return `${text.slice(0, separator)} · ${formatScheduleTimeBlock(text.slice(separator + 1), blocks)}`
 }
 
-function roomMeetsCourseRequirements(room, course) {
-  return !course || (room.capacity >= (course.predictedEnrollment || 0)
-    && (course.requiredEquipment || []).every((equipment) => (room.equipment || []).some((item) => item.toLowerCase() === equipment.toLowerCase())))
+function roomMeetsCourseRequirements(room, course, equipmentRuleEnabled = true) {
+  return Boolean(room && String(room.roomType || '').toLowerCase() === 'lecture'
+    && (!course || (room.capacity >= (course.predictedEnrollment || 0)
+      && (!equipmentRuleEnabled || (course.requiredEquipment || []).every((equipment) => (room.equipment || []).some((item) => item.toLowerCase() === equipment.toLowerCase()))))))
 }
 
 async function request(path, options = {}) {
@@ -1161,6 +1163,10 @@ function WorkspaceApp({ user, onLogout }) {
   const scheduleDays = [...days, 'Asynchronous'];
   const enabledInstructorBlocks = (workspace.scheduleBlocks || [])
   const editAllowedBlocks = (workspace.scheduleBlocks || []).filter((block) => block.enabled && block.courseTypes?.includes('Lecture'))
+  const isConstraintEnabled = (name) => (workspace.constraints || []).some((item) =>
+    item.enabled && String(item.name || '').trim().toLowerCase() === name.toLowerCase())
+  const roomEquipmentRuleEnabled = isConstraintEnabled('Required room equipment')
+  const instructorLoadRuleEnabled = isConstraintEnabled('Instructor maximum load')
   const editDecision = useMemo(() => {
     if (!editingSection) return { qualified: [], recommendations: [], issues: [], warnings: [], course: null }
     const section = editingSection
@@ -1173,30 +1179,34 @@ function WorkspaceApp({ user, onLogout }) {
     const durationMinutes = Number(editForm.durationMinutes) || 80
     const isAsync = editForm.day === 'Asynchronous' || editForm.timeBlock?.toUpperCase() === 'ASYNC'
     const selectedMeetingBlocks = (day) => meetingBlocksFor(editForm.timeBlock, day, durationMinutes, editAllowedBlocks)
-    const isCurrentAssignment = (item) => item.courseCode?.toLowerCase() === section.courseCode?.toLowerCase()
+    const isCurrentAssignment = (item) => (!item.courseOfferingId || !section.courseOfferingId || item.courseOfferingId === section.courseOfferingId)
+      && item.courseCode?.toLowerCase() === section.courseCode?.toLowerCase()
       && Number(item.sectionNumber || 1) === Number(section.sectionNumber || 1)
     const parallelLimitExceeded = (day, blocks) => blocks.some((timeBlock) => sections.filter((item) => !isCurrentAssignment(item)
       && sectionMeetingDays(item).includes(day)
       && sectionBlocksFor(item, day, editAllowedBlocks).includes(timeBlock)).length >= 4)
-    const occupiedByOthers = (other, day) => other.courseCode?.toLowerCase() !== section.courseCode?.toLowerCase()
+    const occupiedByOthers = (other, day) => !isCurrentAssignment(other)
       && sectionMeetingDays(other).includes(day)
       && sectionBlocksFor(other, day, editAllowedBlocks).some((timeBlock) => selectedMeetingBlocks(day).includes(timeBlock))
     const qualified = workspace.instructors.map((instructor) => {
       const qualifies = (instructor.qualifiedCourses || []).some((item) => normalize(item) === normalize(section.courseCode))
-      const assignments = sections.filter((item) => item.instructorId === instructor.id && item.courseCode?.toLowerCase() !== section.courseCode?.toLowerCase())
+      const assignments = sections.filter((item) => item.instructorId === instructor.id && !isCurrentAssignment(item))
       const available = meetingDays.every((day) => selectedMeetingBlocks(day).every((timeBlock) => instructorAvailability(instructor).some((entry) => matchesAvailability(entry, day, timeBlock))))
       const conflict = !isAsync && meetingDays.some((day) => assignments.some((item) => occupiedByOthers(item, day)))
-      const overload = instructor.maximumCourseLoad != null && assignments.length >= instructor.maximumCourseLoad
-      const preferredCourse = (instructor.preferredCourses || []).some((item) => normalize(item) === normalize(section.courseCode))
-      const preferredTimeBlocks = instructor.preferredTimeBlocks || []
+      const maximumCourseLoad = instructor.semesterMaximumCourseLoad ?? instructor.maximumCourseLoad
+      const overload = instructorLoadRuleEnabled && maximumCourseLoad != null && assignments.length >= maximumCourseLoad
+      const preferredCourses = instructor.semesterPreferredCourses ?? instructor.preferredCourses ?? []
+      const preferredCourse = preferredCourses.some((item) => normalize(item) === normalize(section.courseCode))
+      const preferredTimeBlocks = instructor.semesterPreferredTimeBlocks ?? instructor.preferredTimeBlocks ?? []
       const preferredTime = meetingDays.every((day) => selectedMeetingBlocks(day).every((timeBlock) => preferredTimeBlocks.some((entry) => matchesAvailability(entry, day, timeBlock))) && selectedMeetingBlocks(day).length > 0)
-      return { ...instructor, qualifies, assignments: assignments.length, available, conflict, overload, preferredCourse, preferredTime, preferredTimeBlocks }
+      const preferredDays = instructor.semesterPreferredDays ?? instructor.preferredDays ?? []
+      return { ...instructor, qualifies, assignments: assignments.length, available, conflict, overload, preferredCourse, preferredTime, preferredCourses, preferredTimeBlocks, preferredDays }
     })
     const selectedInstructor = qualified.find((item) => item.id === editForm.instructorId)
     const selectedRoom = workspace.rooms.find((item) => item.id === editForm.roomId)
-    const roomSuitable = (room) => roomMeetsCourseRequirements(room, course)
+    const roomSuitable = (room) => roomMeetsCourseRequirements(room, course, roomEquipmentRuleEnabled)
     const roomAvailability = (room) => meetingDays.every((day) => selectedMeetingBlocks(day).every((timeBlock) => (room.availableBlocks || []).some((entry) => matchesAvailability(entry, day, timeBlock))) && selectedMeetingBlocks(day).length > 0)
-    const roomConflict = (room) => !isAsync && meetingDays.some((day) => sections.some((item) => item.courseCode?.toLowerCase() !== section.courseCode?.toLowerCase() && item.roomId === room.id && occupiedByOthers(item, day)))
+    const roomConflict = (room) => !isAsync && meetingDays.some((day) => sections.some((item) => !isCurrentAssignment(item) && item.roomId === room.id && occupiedByOthers(item, day)))
     const issues = []
     const warnings = []
     const selectedTimeBlock = editAllowedBlocks.find((block) => block.timeBlock === editForm.timeBlock)
@@ -1218,29 +1228,23 @@ function WorkspaceApp({ user, onLogout }) {
       if (selectedRoom && !roomAvailability(selectedRoom)) issues.push(`${selectedRoom.roomNumber} is not available on every selected day (${meetingDays.join(', ')}) at ${editForm.timeBlock}.`)
       if (selectedRoom && roomConflict(selectedRoom)) issues.push(`${selectedRoom.roomNumber} is already assigned to another course at this time.`)
     }
-    const recommendations = []
-    for (const block of editAllowedBlocks) {
-      const asyncBlock = block.category === 'Asynchronous'
-      for (const day of asyncBlock ? ['Asynchronous'] : days) {
-        for (const instructor of qualified.filter((item) => item.qualifies)) {
-          // Check the instructor's availability against each candidate block, independent of the current form selection.
-          const candidateMeetingBlocks = meetingBlocksFor(block.timeBlock, day, durationMinutes, editAllowedBlocks)
-          const available = candidateMeetingBlocks.length > 0 && candidateMeetingBlocks.every((timeBlock) => instructorAvailability(instructor).some((entry) => matchesAvailability(entry, day, timeBlock)))
-          const atParallelLimit = !asyncBlock && parallelLimitExceeded(day, candidateMeetingBlocks)
-          const others = sections.filter((item) => item.instructorId === instructor.id && item.courseCode?.toLowerCase() !== section.courseCode?.toLowerCase())
-          const instructorBusy = !asyncBlock && others.some((item) => item.instructorId === instructor.id && occupiedByOthers(item, day))
-          if (!available || atParallelLimit || instructorBusy || (instructor.maximumCourseLoad != null && others.length >= instructor.maximumCourseLoad)) continue
-          const rooms = asyncBlock ? [null] : workspace.rooms.filter((room) => roomSuitable(room)
-            && candidateMeetingBlocks.every((timeBlock) => (room.availableBlocks || []).some((entry) => matchesAvailability(entry, day, timeBlock)))
-            && !sections.some((item) => item.courseCode?.toLowerCase() !== section.courseCode?.toLowerCase() && item.roomId === room.id && occupiedByOthers(item, day)))
-          for (const room of rooms) recommendations.push({ instructorId: instructor.id, roomId: room?.id || '', day, timeBlock: block.timeBlock, instructor, room,
-            score: Number(instructor.preferredCourse) * 100 + Number(instructor.preferredTimeBlocks.some((entry) => matchesAvailability(entry, day, block.timeBlock))) * 50 + Math.max(0, (instructor.maximumCourseLoad ?? 0) - instructor.assignments) * 10 - (room ? Math.max(0, room.capacity - (course?.predictedEnrollment || 0)) : 0) / 100 })
-        }
-      }
-    }
-    recommendations.sort((left, right) => right.score - left.score)
-    return { qualified: qualified.filter((item) => item.qualifies), recommendations: recommendations.slice(0, 3), issues, warnings, course }
-  }, [editingSection, editForm, draft?.sections, workspace.offerings, workspace.instructors, workspace.rooms, editAllowedBlocks, days])
+    const recommendations = buildAssignmentRecommendations({
+      section,
+      course,
+      instructors: workspace.instructors,
+      rooms: workspace.rooms,
+      scheduleSections: sections,
+      weekdays: days,
+      blocks: editAllowedBlocks,
+      durationMinutes,
+      currentMeetingDays: meetingDays,
+      equipmentRuleEnabled: roomEquipmentRuleEnabled,
+      loadRuleEnabled: instructorLoadRuleEnabled,
+      isBlockAvailableOnDay: isUniversityBlockAvailable,
+      getMeetingBlocks: meetingBlocksFor,
+    })
+    return { qualified: qualified.filter((item) => item.qualifies), recommendations, issues, warnings, course }
+  }, [editingSection, editForm, draft?.sections, workspace.offerings, workspace.instructors, workspace.rooms, editAllowedBlocks, days, roomEquipmentRuleEnabled, instructorLoadRuleEnabled])
   const scheduledCount = draft?.sections?.length || 0
   const assignedCount = draft?.sections?.filter((section) => section.instructorId && (section.roomId || section.timeBlock === 'ASYNC') && section.day && section.timeBlock).length || 0
   const conflictCourseCodes = useMemo(() => {
@@ -1541,6 +1545,18 @@ function WorkspaceApp({ user, onLogout }) {
     });
   }
 
+  function applyAssignmentRecommendation(recommendation, room) {
+    const meetingDays = recommendation.meetingDays
+    setEditForm({
+      instructorId: recommendation.instructorId,
+      roomId: room?.id || '',
+      day: meetingDays[0] || 'Asynchronous',
+      meetingDays,
+      timeBlock: recommendation.timeBlock,
+      durationMinutes: recommendation.durationMinutes,
+    })
+  }
+
   async function saveSectionEdit() {
     if (!draft || !editingSection) {
       toast.error('Please select an assignment first.')
@@ -1605,7 +1621,7 @@ function WorkspaceApp({ user, onLogout }) {
     }
   }
 
-  const suitableEditRooms = workspace.rooms.filter((room) => roomMeetsCourseRequirements(room, editDecision.course))
+  const suitableEditRooms = workspace.rooms.filter((room) => roomMeetsCourseRequirements(room, editDecision.course, roomEquipmentRuleEnabled))
   const editPanel = editingSection && (
       <div className="modal-backdrop" onClick={(event) => { if (event.target === event.currentTarget) closeEditModal() }}>
       <div
@@ -1801,10 +1817,32 @@ function WorkspaceApp({ user, onLogout }) {
             {editDecision.warnings.map((warning) => <p className="validation-preference" key={warning}>Preference warning: {warning} This assignment can still be saved.</p>)}
           </div>
           <details className="edit-recommendations edit-guidance-disclosure">
-            <summary>Suggested assignments <span>{editDecision.recommendations.length} available</span></summary>
-            {editDecision.recommendations.length ? editDecision.recommendations.map((recommendation) => <button type="button" className="edit-recommendation" key={`${recommendation.instructorId}-${recommendation.roomId}-${recommendation.day}-${recommendation.timeBlock}`} onClick={() => setEditForm({ instructorId: recommendation.instructorId, roomId: recommendation.roomId, day: recommendation.day, meetingDays: [recommendation.day], timeBlock: recommendation.timeBlock, durationMinutes: recommendation.durationMinutes })}>
-              <strong>{recommendation.instructor.name} · {recommendation.room?.roomNumber || 'Online'}</strong><span>{recommendation.day} · {formatScheduleTimeBlock(recommendation.timeBlock, workspace.scheduleBlocks)} · {recommendation.durationMinutes === 170 ? '2 hr 50 min' : '1 hr 20 min'}</span><small>{recommendation.instructor.preferredCourse ? 'Prefers this course · ' : ''}{recommendation.instructor.preferredTimeBlocks.some((entry) => entry.toLowerCase() === `${recommendation.day} ${recommendation.timeBlock}`.toLowerCase()) ? 'Prefers this time · ' : ''}Qualified, available, and conflict-free</small>
-            </button>) : <p className="edit-decision-empty">No fully valid assignment was found. Try another approved time block or review availability and room requirements.</p>}
+            <summary>Suggested assignments <span>{editDecision.recommendations.length} schedule options</span></summary>
+            {editDecision.recommendations.length ? editDecision.recommendations.map((recommendation) => {
+              const meetingPatternLabel = recommendation.meetingDays
+                .map((day) => DAY_ABBREVIATIONS[day] || day)
+                .join('/')
+              const preferenceLabels = [
+                recommendation.prefersCourse && 'Prefers this course',
+                recommendation.prefersDays && 'Prefers these days',
+                recommendation.prefersTime && 'Prefers this time',
+              ].filter(Boolean)
+              return <article className="edit-recommendation" key={`${recommendation.instructorId}-${recommendation.meetingDays.join('-')}-${recommendation.timeBlock}-${recommendation.durationMinutes}`}>
+                <strong>{recommendation.instructor.name}</strong>
+                <span>{meetingPatternLabel} · {formatSectionMeetingTime(recommendation, workspace.scheduleBlocks)}</span>
+                <small>{[...preferenceLabels, 'Qualified, available, and conflict-free'].join(' · ')}</small>
+                <div className="edit-recommendation-rooms" role="group" aria-label={`Available room options for ${recommendation.instructor.name}`}>
+                  {recommendation.rooms.map((room) => <button
+                    type="button"
+                    key={room?.id || 'online'}
+                    onClick={() => applyAssignmentRecommendation(recommendation, room)}
+                    aria-label={room ? `Use ${room.roomNumber} for ${recommendation.instructor.name}` : `Use asynchronous assignment with ${recommendation.instructor.name}`}
+                  >
+                    {room ? `Use ${room.roomNumber} · ${room.capacity} seats` : 'Use asynchronous assignment'}
+                  </button>)}
+                </div>
+              </article>
+            }) : <p className="edit-decision-empty">No fully valid assignment was found. Try another approved meeting pattern or review availability, course load, and room requirements.</p>}
           </details>
         </section>
 

@@ -1,10 +1,13 @@
+import { createHash } from 'node:crypto'
+import os from 'node:os'
 import { spawn, spawnSync } from 'node:child_process'
 import path from 'node:path'
 
 const projectRoot = process.cwd()
 const apiRoot = path.resolve(projectRoot, '../ScheduleSpark/ScheduleSpark.Api')
 const projectFile = path.join(apiRoot, 'ScheduleSpark.Api.csproj')
-const outputDirectory = path.join(apiRoot, 'artifacts', 'e2e-verification')
+const verificationId = createHash('sha256').update(apiRoot).digest('hex').slice(0, 12)
+const outputDirectory = path.join(os.tmpdir(), 'schedulespark-e2e-verification', verificationId)
 const outputPath = `${outputDirectory}${path.sep}`
 const assemblyPath = path.join(outputDirectory, 'ScheduleSpark.Api.dll')
 

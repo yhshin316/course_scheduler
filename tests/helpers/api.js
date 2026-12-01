@@ -33,3 +33,29 @@ export async function createRoomConflictDraft(api, data) {
   if (!response.ok()) throw new Error(`Create conflict draft failed (${response.status()}): ${await response.text()}`)
   return response.json()
 }
+
+export async function createCapacityConflictDraft(api, data) {
+  const name = `Capacity Conflict Draft ${data.suffix}`
+  const response = await api.post('/api/schedules/drafts', {
+    data: {
+      name,
+      semester: data.semester,
+      sections: [{
+        courseOfferingId: data.firstOffering.id,
+        courseCode: data.firstCourseCode,
+        sectionNumber: 1,
+        instructorId: data.firstInstructor.id,
+        instructorName: data.firstInstructor.name,
+        roomId: data.smallRoom.id,
+        roomNumber: data.smallRoom.roomNumber,
+        day: 'Monday',
+        meetingDays: ['Monday'],
+        timeBlock: data.block,
+        durationMinutes: 80,
+      }],
+    },
+  })
+
+  if (!response.ok()) throw new Error(`Create capacity conflict draft failed (${response.status()}): ${await response.text()}`)
+  return response.json()
+}

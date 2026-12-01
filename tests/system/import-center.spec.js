@@ -1,5 +1,5 @@
 import { test, expect } from '../fixtures/test-data.js'
-import { selectSemester } from '../helpers/selectors.js'
+import { getPlanningDataButton, selectSemester } from '../helpers/selectors.js'
 
 test('ST-10 PlannerCanImportValidWorkbook', async ({ page, testData }) => {
   const courseCode = `IMPORT ${testData.suffix}`
@@ -10,7 +10,7 @@ test('ST-10 PlannerCanImportValidWorkbook', async ({ page, testData }) => {
 
   await page.goto('/')
   await selectSemester(page, testData.semester)
-  await page.getByRole('button', { name: 'Import Data' }).click()
+  await getPlanningDataButton(page, 'Import Spreadsheet').click()
   await page.getByLabel('CSV files or Excel workbook (.xlsx)').setInputFiles({
     name: 'Courses.csv',
     mimeType: 'text/csv',
@@ -23,7 +23,7 @@ test('ST-10 PlannerCanImportValidWorkbook', async ({ page, testData }) => {
   await page.getByRole('button', { name: 'Confirm and import valid records' }).click()
   await expect(page.getByRole('heading', { name: 'Import complete' })).toBeVisible()
 
-  await page.getByRole('button', { name: 'Course Offerings' }).click()
+  await getPlanningDataButton(page, 'Course Offerings').click()
   await page.getByLabel('Search course offerings by code or title').fill(courseCode)
   await expect(page.getByRole('row', { name: new RegExp(courseCode) })).toBeVisible()
 })
@@ -38,7 +38,7 @@ test('ST-11 InvalidWorkbookShowsValidationErrors', async ({ page, testData }) =>
 
   await page.goto('/')
   await selectSemester(page, testData.semester)
-  await page.getByRole('button', { name: 'Import Data' }).click()
+  await getPlanningDataButton(page, 'Import Spreadsheet').click()
   await page.getByLabel('CSV files or Excel workbook (.xlsx)').setInputFiles([
     { name: 'Courses.csv', mimeType: 'text/csv', buffer: Buffer.from(courseCsv) },
     { name: 'Instructors.csv', mimeType: 'text/csv', buffer: Buffer.from(instructorCsv) },

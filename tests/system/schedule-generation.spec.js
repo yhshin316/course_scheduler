@@ -1,12 +1,12 @@
 import { test, expect } from '../fixtures/test-data.js'
-import { navigateTo, selectSemester } from '../helpers/selectors.js'
-import { createRoomConflictDraft } from '../helpers/api.js'
+import { getScheduleAssignmentButton, navigateTo, selectSemester } from '../helpers/selectors.js'
+import { createCapacityConflictDraft, createRoomConflictDraft } from '../helpers/api.js'
 
 async function generateDraft(page, data) {
   await page.getByRole('checkbox', { name: new RegExp(`Select ${data.firstCourseCode}`) }).check()
   await page.getByRole('button', { name: /Generate selected draft/ }).click()
   await expect(page.getByRole('heading', { name: 'Schedule Builder' })).toBeVisible()
-  const assignment = page.getByRole('button', { name: `Edit ${data.firstCourseCode} assignment` })
+  const assignment = getScheduleAssignmentButton(page, data.firstCourseCode)
   await expect(assignment).toBeVisible()
   return assignment
 }
@@ -18,7 +18,7 @@ test('ST-02 PlannerCanGenerateDraft', async ({ page, testData }) => {
 
   await expect(assignment).toContainText(testData.firstInstructor.name)
   await expect(assignment).toContainText(testData.room.roomNumber)
-  await expect(page.getByRole('heading', { name: 'Monday' })).toBeVisible()
+  await expect(page.getByRole('columnheader', { name: /^Monday/ })).toBeVisible()
   await expect(page.getByText(/Draft generated with 1 selected course/)).toBeVisible()
 })
 
@@ -26,7 +26,7 @@ test('ST-03 PlannerCanValidateDraft', async ({ page, testData }) => {
   const conflictDraft = await createRoomConflictDraft(testData.api, testData)
   await page.goto('/')
   await selectSemester(page, testData.semester)
-  await navigateTo(page, 'Saved Drafts')
+  await navigateTo(page, 'Schedule Drafts')
   await page.getByRole('button', { name: `Open ${conflictDraft.name}` }).click()
   await expect(page.getByRole('heading', { name: 'Schedule Builder' })).toBeVisible()
 
@@ -46,38 +46,42 @@ test('ST-04 PlannerCanSaveAndOpenDraft', async ({ page, testData }) => {
   await page.getByRole('button', { name: 'Save draft', exact: true }).click()
   await expect(page.getByText('Draft saved successfully.')).toBeVisible()
 
-  await navigateTo(page, 'Saved Drafts')
+  await navigateTo(page, 'Schedule Drafts')
   await expect(page.getByRole('heading', { name: draftName })).toBeVisible()
   await page.getByRole('button', { name: `Open ${draftName}` }).click()
   await expect(page.getByRole('heading', { name: 'Schedule Builder' })).toBeVisible()
-  await expect(page.getByRole('button', { name: `Edit ${testData.firstCourseCode} assignment` })).toContainText(testData.room.roomNumber)
+  await expect(getScheduleAssignmentButton(page, testData.firstCourseCode)).toContainText(testData.room.roomNumber)
 })
 
 test('ST-07 PlannerCanEditAssignmentWithModal', async ({ page, testData }) => {
   await page.goto('/')
   await selectSemester(page, testData.semester)
   await generateDraft(page, testData)
-  await page.getByRole('button', { name: `Edit ${testData.firstCourseCode} assignment` }).click()
+  await getScheduleAssignmentButton(page, testData.firstCourseCode).click()
   const dialog = page.getByRole('dialog', { name: `Edit ${testData.firstCourseCode}` })
   await expect(dialog.getByRole('combobox', { name: 'Instructor', exact: true })).toHaveValue(testData.firstInstructor.id)
   await expect(dialog.getByRole('combobox', { name: 'Room', exact: true })).toHaveValue(testData.room.id)
-  await expect(dialog.getByRole('combobox', { name: 'Day', exact: true })).toHaveValue('Monday')
+  await expect(dialog.getByRole('checkbox', { name: 'Mon', exact: true })).toBeChecked()
+  await expect(dialog.getByRole('checkbox', { name: 'Tue', exact: true })).not.toBeChecked()
   await expect(dialog.getByRole('combobox', { name: 'Time block', exact: true })).toHaveValue(testData.block)
 
-  await dialog.getByRole('combobox', { name: 'Day', exact: true }).selectOption('Tuesday')
+  await dialog.getByRole('checkbox', { name: 'Mon', exact: true }).uncheck()
+  await dialog.getByRole('checkbox', { name: 'Tue', exact: true }).check()
   await dialog.getByRole('button', { name: /Save (and validate|anyway)/ }).click()
   await expect(dialog).toHaveCount(0)
   await expect(page.getByText('Assignment updated successfully.')).toBeVisible()
-  await expect(page.getByRole('button', { name: `Edit ${testData.firstCourseCode} assignment` })).toBeVisible()
+  await expect(getScheduleAssignmentButton(page, testData.firstCourseCode)).toBeVisible()
 })
 
 test('ST-08 InvalidAssignmentShowsConflict', async ({ page, testData }) => {
+  const conflictDraft = await createCapacityConflictDraft(testData.api, testData)
   await page.goto('/')
   await selectSemester(page, testData.semester)
-  await generateDraft(page, testData)
-  await page.getByRole('button', { name: `Edit ${testData.firstCourseCode} assignment` }).click()
+  await navigateTo(page, 'Schedule Drafts')
+  await page.getByRole('button', { name: `Open ${conflictDraft.name}` }).click()
+  await expect(page.getByRole('heading', { name: 'Schedule Builder' })).toBeVisible()
+  await getScheduleAssignmentButton(page, testData.firstCourseCode).click()
   const dialog = page.getByRole('dialog', { name: `Edit ${testData.firstCourseCode}` })
-  await dialog.getByRole('combobox', { name: 'Room', exact: true }).selectOption(testData.smallRoom.id)
   await dialog.getByRole('button', { name: 'Save as Needs Review' }).click()
 
   await expect(dialog).toBeVisible()
@@ -89,7 +93,7 @@ test('ST-09 ApprovedSchedulingBlocksAreUsed', async ({ page, testData }) => {
   await page.goto('/')
   await selectSemester(page, testData.semester)
   await generateDraft(page, testData)
-  await page.getByRole('button', { name: `Edit ${testData.firstCourseCode} assignment` }).click()
+  await getScheduleAssignmentButton(page, testData.firstCourseCode).click()
   const dialog = page.getByRole('dialog', { name: `Edit ${testData.firstCourseCode}` })
   const timeBlock = dialog.getByRole('combobox', { name: 'Time block', exact: true })
 

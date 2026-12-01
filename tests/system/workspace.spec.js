@@ -1,5 +1,5 @@
 import { test, expect } from '../fixtures/test-data.js'
-import { navigateTo, selectSemester } from '../helpers/selectors.js'
+import { getPlanningDataButton, navigateTo, selectSemester } from '../helpers/selectors.js'
 
 test('ST-01 PlannerCanLoadWorkspace', async ({ page, testData }) => {
   const browserErrors = []
@@ -14,11 +14,11 @@ test('ST-01 PlannerCanLoadWorkspace', async ({ page, testData }) => {
   await selectSemester(page, testData.semester)
   await expect(page.getByRole('row', { name: new RegExp(testData.firstCourseCode) })).toBeVisible()
 
-  await page.getByRole('button', { name: 'Instructors' }).click()
+  await getPlanningDataButton(page, 'Instructors').click()
   await expect(page.getByText(testData.firstInstructor.name)).toBeVisible()
-  await page.getByRole('button', { name: 'Rooms' }).click()
+  await getPlanningDataButton(page, 'Rooms').click()
   await expect(page.getByText(testData.room.roomNumber)).toBeVisible()
-  await page.getByRole('button', { name: 'Constraints', exact: true }).click()
+  await getPlanningDataButton(page, 'Constraints').click()
   await expect(page.getByText('Instructor qualification')).toBeVisible()
 
   expect(browserErrors).toEqual([])
@@ -29,10 +29,10 @@ test('ST-05 PlannerCanSwitchPlanningTabs', async ({ page, testData }) => {
   await selectSemester(page, testData.semester)
 
   for (const [label, heading] of [
-    ['Planning Workspace', 'Planning Workspace'],
-    ['Schedule Builder', 'Schedule Builder'],
-    ['Conflict Review', 'Conflict Review'],
-    ['Saved Drafts', 'Saved schedule drafts'],
+    ['Course Offerings', 'Planning Workspace'],
+    ['Build Schedule', 'Schedule Builder'],
+    ['Review Conflicts', 'Conflict review'],
+    ['Schedule Drafts', 'Saved schedule drafts'],
   ]) {
     await navigateTo(page, label)
     await expect(page.getByRole('heading', { name: heading, exact: true })).toBeVisible()
@@ -41,7 +41,7 @@ test('ST-05 PlannerCanSwitchPlanningTabs', async ({ page, testData }) => {
   }
 
   await page.goBack()
-  await expect(page.getByRole('heading', { name: 'Conflict Review', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Conflict review', exact: true })).toBeVisible()
 })
 
 test('ST-06 PlannerCanSearchOfferings', async ({ page, testData }) => {
