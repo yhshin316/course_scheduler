@@ -1763,6 +1763,18 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--ualbany-purple
 }
 .course-badges { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 7px; }
 .course-conflict-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #c83e46; box-shadow: 0 0 0 3px #f9e5e6; }
+.unplaced-courses-panel { margin: 14px 0; padding: 15px 16px; border: 1px solid #edd4a6; border-radius: 12px; background: #fffaf0; }
+.unplaced-courses-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 11px; }
+.unplaced-courses-heading strong { color: #684a19; font-size: 12px; }
+.unplaced-courses-heading p { margin: 4px 0 0; color: #806d4d; font-size: 10px; line-height: 1.45; }
+.unplaced-courses-heading > span { display: grid; flex: 0 0 auto; place-items: center; min-width: 25px; height: 25px; padding: 0 6px; border-radius: 8px; background: #f6e9c8; color: #684a19; font-size: 11px; font-weight: 750; }
+.unplaced-course-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.unplaced-course-chip { display: inline-flex; align-items: center; gap: 7px; min-height: 37px; padding: 7px 10px; border: 1px solid #e6d4ae; border-radius: 8px; background: #fff; color: #644719; cursor: pointer; text-align: left; }
+.unplaced-course-chip:hover { border-color: #c99d42; background: #fffdf7; }
+.unplaced-course-chip:focus-visible { outline: 3px solid rgba(70,22,107,.16); outline-offset: 2px; }
+.unplaced-course-chip > strong { font-size: 11px; }
+.unplaced-course-chip > span:not(.unplaced-course-action) { color: #806d4d; font-size: 9px; }
+.unplaced-course-action { padding-left: 7px; border-left: 1px solid #eee2c9; color: #6f5687; font-size: 9px; font-weight: 700; white-space: nowrap; }
 
 /* Unified instructor availability and preference editor */
 .instructor-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; max-width: 1200px; margin-inline: auto; }

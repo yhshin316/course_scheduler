@@ -1200,6 +1200,9 @@ function WorkspaceApp({ user, onLogout }) {
     })
     return colors
   }, [draft?.sections])
+  const unplacedScheduleSections = useMemo(() => (draft?.sections || []).filter((section) =>
+    !section.timeBlock || sectionMeetingDays(section).length === 0
+  ), [draft?.sections])
   const scheduleInstructorOptions = [...new Map([
     ...workspace.instructors.map((item) => [item.id, { id: item.id, name: item.name }]),
     ...(draft?.sections || []).filter((section) => section.instructorId).map((section) => [section.instructorId, { id: section.instructorId, name: section.instructorName }]),
@@ -2409,6 +2412,15 @@ function WorkspaceApp({ user, onLogout }) {
                     <label>Validation status<select value={scheduleFilters.status} onChange={(event) => setScheduleFilters((current) => ({ ...current, status: event.target.value }))} disabled={validationStatus === 'pending' || validationLoading}><option value="">All statuses</option><option value="valid">Valid</option><option value="conflict">Conflict</option></select></label>
                   </div>
                 </section>
+                {unplacedScheduleSections.length > 0 && <section className="unplaced-courses-panel" aria-label="Courses needing a schedule assignment">
+                  <div className="unplaced-courses-heading"><div><strong>Courses needing placement</strong><p>These courses do not have a meeting day or time yet. Select a course to finish its assignment.</p></div><span>{unplacedScheduleSections.length}</span></div>
+                  <div className="unplaced-course-chips">{unplacedScheduleSections.map((section, index) => {
+                    const hasConflict = courseHasConflict(section.courseCode, conflictCourseCodes)
+                    return <button type="button" className="unplaced-course-chip" key={`${section.courseCode}-${section.sectionNumber || index}`} onClick={() => startEdit(section)} aria-label={`Edit unplaced ${section.courseCode} assignment${hasConflict ? ', scheduling conflict' : ''}`}>
+                      {hasConflict && <i className="course-conflict-dot" aria-hidden="true" />}<strong>{section.courseCode}</strong>{section.sectionNumber ? <span>Section {section.sectionNumber}</span> : null}<span className="unplaced-course-action">Complete assignment <b aria-hidden="true">↗</b></span>
+                    </button>
+                  })}</div>
+                </section>}
                 <p className="course-color-note"><span className="course-color-dots" aria-hidden="true"><i /><i /><i /></span> Course colors stay consistent across all meeting days.</p>
                 <div className="calendar">
                   {days.filter((day) => !scheduleFilters.day || scheduleFilters.day === day).map((day) => (
