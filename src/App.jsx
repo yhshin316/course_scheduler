@@ -1299,6 +1299,7 @@ function WorkspaceApp({ user, onLogout }) {
     ...(draft?.sections || []).filter((section) => section.roomId).map((section) => [section.roomId, { id: section.roomId, name: section.roomNumber }]),
   ].filter(([id]) => id)).values()]
   const scheduleTimeOptions = [...new Set((draft?.sections || []).flatMap((section) => sectionMeetingDays(section).flatMap((day) => sectionBlocksFor(section, day, workspace.scheduleBlocks || []))).filter(Boolean))].sort()
+  const scheduleOfferingsByCode = new Map((workspace.offerings || []).map((offering) => [String(offering.courseCode || '').trim().toUpperCase(), offering]))
   const visibleScheduleDays = days.filter((day) => !scheduleFilters.day || scheduleFilters.day === day)
   const visibleScheduleBlocks = scheduleGridBlocks.filter((block) =>
     scheduleFilters.timeBlock !== '__unassigned__' && (!scheduleFilters.timeBlock || scheduleFilters.timeBlock === block.timeBlock)
@@ -2574,7 +2575,10 @@ function WorkspaceApp({ user, onLogout }) {
                   <table className="schedule-grid" aria-label="Weekly course timetable">
                     <thead><tr><th scope="col">Time block</th>{visibleScheduleDays.map((day) => <th scope="col" key={day}>{day}<span className="schedule-grid-day-count">{filteredScheduleSections.filter((section) => sectionMeetingDays(section).includes(day) && scheduleGridBlockIds.has(String(section.timeBlock || '').toUpperCase())).length}</span></th>)}</tr></thead>
                     <tbody>{visibleScheduleBlocks.map((block) => {
-                      return <tr key={block.timeBlock}>
+                      const unavailableAllWeek = days.every((day) => !isUniversityBlockAvailable(block, day))
+                      const hasAssignmentInBlock = (draft?.sections || []).some((section) => sectionMeetingDays(section).some((day) => sectionBlocksFor(section, day, workspace.scheduleBlocks || []).includes(block.timeBlock)))
+                      const compactUnavailableRow = unavailableAllWeek && !hasAssignmentInBlock
+                      return <tr className={compactUnavailableRow ? 'schedule-grid-row-unavailable' : undefined} key={block.timeBlock}>
                         <th scope="row"><strong>{block.label || formatScheduleTimeBlock(block.timeBlock, workspace.scheduleBlocks)}</strong><small>{block.category === 'Evening' ? 'Evening' : 'Daytime'}</small></th>
                         {visibleScheduleDays.map((day) => {
                           const assignedSections = filteredScheduleSections.filter((section) => section.timeBlock === block.timeBlock && sectionMeetingDays(section).includes(day))
@@ -2582,11 +2586,43 @@ function WorkspaceApp({ user, onLogout }) {
                           const isUnavailable = !isUniversityBlockAvailable(block, day)
                           const isReserved = (block.reservedDays || []).some((reservedDay) => reservedDay.toLowerCase() === day.toLowerCase())
                           return <td className={isUnavailable ? 'schedule-grid-cell-unavailable' : ''} key={`${block.timeBlock}-${day}`}>
-                            {assignedSections.length ? assignedSections.map((section, index) => <button type="button" className={`schedule-grid-course ${scheduleCourseColors.get(String(section.courseCode || '').trim().toUpperCase()) || ''}${courseHasConflict(section.courseCode, conflictCourseCodes) ? ' has-scheduling-conflict' : ''}`} key={`${section.courseCode}-${section.sectionNumber || index}`} onClick={() => startEdit(section)} aria-label={`Edit ${section.courseCode} on ${day}${courseHasConflict(section.courseCode, conflictCourseCodes) ? ', scheduling conflict' : ''}`}>
-                              <span className="schedule-grid-course-topline"><strong>{section.courseCode}</strong><span className="course-badges">{courseHasConflict(section.courseCode, conflictCourseCodes) && <i className="course-conflict-dot" role="img" aria-label="Scheduling conflict" title="Scheduling conflict" />}<span className="schedule-grid-pattern">{section.timeBlock === 'ASYNC' ? 'Async' : sectionMeetingDays(section).length > 1 ? sectionMeetingDays(section).map((meetingDay) => DAY_ABBREVIATIONS[meetingDay] || meetingDay).join('/') : 'Once weekly'}</span></span></span>
-                              {sectionDuration(section) === 170 && <span className="schedule-grid-course-duration">{formatSectionMeetingTime(section, workspace.scheduleBlocks)}</span>}
-                              <span className="schedule-grid-course-detail">{section.roomNumber || 'Room unassigned'} · {section.instructorName || 'Instructor unassigned'}</span>
-                            </button>) : continuingSections.length ? continuingSections.map((section, index) => <button type="button" className={`schedule-grid-course schedule-grid-course-continuation ${scheduleCourseColors.get(String(section.courseCode || '').trim().toUpperCase()) || ''}${courseHasConflict(section.courseCode, conflictCourseCodes) ? ' has-scheduling-conflict' : ''}`} key={`${section.courseCode}-${section.sectionNumber || index}-continues`} onClick={() => startEdit(section)} aria-label={`Edit ${section.courseCode}, meeting continues through ${formatScheduleTimeBlock(block.timeBlock, workspace.scheduleBlocks)}`}><span className="schedule-grid-course-topline"><strong>{section.courseCode}</strong><span className="schedule-grid-pattern">Continues</span></span><span className="schedule-grid-course-detail">Continues from previous block</span></button>) : isUnavailable ? <span className="schedule-grid-blocked-label"><i aria-hidden="true">▣</i>{isReserved ? (block.reservationLabel || 'Reserved') : ''}</span> : null}
+                            {assignedSections.length ? assignedSections.map((section, index) => {
+                              const offering = scheduleOfferingsByCode.get(String(section.courseCode || '').trim().toUpperCase())
+                              const courseTitle = section.courseTitle || offering?.courseTitle || 'Course title unavailable'
+                              const courseConflict = courseHasConflict(section.courseCode, conflictCourseCodes)
+                              const meetingPattern = section.timeBlock === 'ASYNC'
+                                ? 'Asynchronous'
+                                : sectionMeetingDays(section).length > 1
+                                  ? sectionMeetingDays(section).map((meetingDay) => DAY_ABBREVIATIONS[meetingDay] || meetingDay).join('/')
+                                  : 'Once weekly'
+                              const meetingTime = formatSectionMeetingTime(section, workspace.scheduleBlocks)
+                              const instructorName = section.instructorName || 'Instructor unassigned'
+                              const roomNumber = section.roomNumber || 'Room unassigned'
+                              return <button
+                                type="button"
+                                className={`schedule-grid-course ${scheduleCourseColors.get(String(section.courseCode || '').trim().toUpperCase()) || ''}${courseConflict ? ' has-scheduling-conflict' : ''}`}
+                                key={`${section.courseCode}-${section.sectionNumber || index}`}
+                                onClick={() => startEdit(section)}
+                                aria-label={`Edit ${section.courseCode}, ${courseTitle}, Lecture, ${meetingPattern}, ${day} ${meetingTime}, ${instructorName}, ${roomNumber}${courseConflict ? ', scheduling conflict' : ''}`}
+                              >
+                                <span className="schedule-grid-course-topline">
+                                  <strong>{section.courseCode}</strong>
+                                  <span className="course-badges">
+                                    {courseConflict && <i className="course-conflict-dot" role="img" aria-label="Scheduling conflict" title="Scheduling conflict" />}
+                                    <span className="schedule-grid-type">Lecture</span>
+                                  </span>
+                                </span>
+                                <span className="schedule-grid-course-title">{courseTitle}</span>
+                                <span className="schedule-grid-course-instructor"><i aria-hidden="true">◉</i>{instructorName}</span>
+                                <span className="schedule-grid-course-tooltip" aria-hidden="true">
+                                  <strong>{section.courseCode} <span>·</span> {courseTitle}</strong>
+                                  <span><b>Instructor</b>{instructorName}</span>
+                                  <span><b>Pattern</b>{meetingPattern}</span>
+                                  <span><b>Room</b>{roomNumber}</span>
+                                  <span><b>Time</b>{day} · {meetingTime}</span>
+                                </span>
+                              </button>
+                            }) : continuingSections.length ? continuingSections.map((section, index) => <button type="button" className={`schedule-grid-course schedule-grid-course-continuation ${scheduleCourseColors.get(String(section.courseCode || '').trim().toUpperCase()) || ''}${courseHasConflict(section.courseCode, conflictCourseCodes) ? ' has-scheduling-conflict' : ''}`} key={`${section.courseCode}-${section.sectionNumber || index}-continues`} onClick={() => startEdit(section)} aria-label={`Edit ${section.courseCode}, meeting continues through ${formatScheduleTimeBlock(block.timeBlock, workspace.scheduleBlocks)}`}><span className="schedule-grid-course-topline"><strong>{section.courseCode}</strong><span className="schedule-grid-pattern">Continues</span></span><span className="schedule-grid-course-detail">Continues from previous block</span></button>) : isUnavailable ? <span className="schedule-grid-blocked-label" role="img" aria-label={`${day}, ${block.label || formatScheduleTimeBlock(block.timeBlock, workspace.scheduleBlocks)}: ${isReserved ? (block.reservationLabel || 'Reserved') : 'Unavailable'}`} title={isReserved ? (block.reservationLabel || 'Reserved') : 'Unavailable by university schedule'}><i aria-hidden="true" /></span> : null}
                           </td>
                         })}
                       </tr>
