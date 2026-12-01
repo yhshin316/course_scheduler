@@ -1839,7 +1839,7 @@ function WorkspaceApp({ user, onLogout }) {
           </div>
           <details className="edit-recommendations edit-guidance-disclosure">
             <summary>Suggested assignments <span>{editDecision.recommendations.length} schedule options</span></summary>
-            {editDecision.recommendations.length ? editDecision.recommendations.map((recommendation) => {
+            {editDecision.recommendations.length ? <div className="edit-recommendation-grid">{editDecision.recommendations.map((recommendation) => {
               const meetingPatternLabel = recommendation.meetingDays
                 .map((day) => DAY_ABBREVIATIONS[day] || day)
                 .join('/')
@@ -1863,7 +1863,7 @@ function WorkspaceApp({ user, onLogout }) {
                   </button>)}
                 </div>
               </article>
-            }) : <p className="edit-decision-empty">No fully valid assignment was found. Try another approved meeting pattern or review availability, course load, and room requirements.</p>}
+            })}</div> : <p className="edit-decision-empty">No fully valid assignment was found. Try another approved meeting pattern or review availability, course load, and room requirements.</p>}
           </details>
         </section>
 

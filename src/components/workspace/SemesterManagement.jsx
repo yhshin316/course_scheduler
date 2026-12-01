@@ -22,8 +22,7 @@ export default function SemesterManagement({
   onDelete,
 }) {
   return (
-    <details className="semester-management">
-      <summary>Manage semesters</summary>
+    <section className="semester-management" aria-label="Semester management">
       <div className="semester-management-panel">
         <form onSubmit={onCreate} className="semester-create-form">
           <h2>Add semester</h2>
@@ -123,6 +122,6 @@ export default function SemesterManagement({
           </button>
         </section>
       </div>
-    </details>
+    </section>
   )
 }
