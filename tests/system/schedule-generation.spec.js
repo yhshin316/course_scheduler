@@ -93,7 +93,7 @@ test('ST-09 ApprovedSchedulingBlocksAreUsed', async ({ page, testData }) => {
   const dialog = page.getByRole('dialog', { name: `Edit ${testData.firstCourseCode}` })
   const timeBlock = dialog.getByRole('combobox', { name: 'Time block', exact: true })
 
-  await expect(timeBlock.getByRole('option', { name: '9:20–10:10 AM' })).toBeAttached()
+  await expect(timeBlock.getByRole('option', { name: '3:00–4:20 PM' })).toBeAttached()
   await expect(timeBlock.getByRole('option', { name: '12:00-13:00' })).toHaveCount(0)
   await timeBlock.selectOption(testData.block)
   await dialog.getByRole('button', { name: 'Save and validate' }).click()

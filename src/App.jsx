@@ -23,6 +23,10 @@ const MEETING_PATTERNS = [
   { label: 'Custom', days: null },
 ];
 const sectionMeetingDays = (section) => section.meetingDays?.length ? section.meetingDays : (section.day ? [section.day] : []);
+const isUniversityBlockAvailable = (block, day) => block?.enabled !== false
+  && (block?.courseTypes || []).includes('Lecture')
+  && !(block?.reservedDays || []).some((item) => item.toLowerCase() === day.toLowerCase())
+  && (!(block?.availableDays || []).length || block.availableDays.some((item) => item.toLowerCase() === day.toLowerCase()));
 function isMeetingPatternSelected(pattern, selectedDays) {
   if (pattern.label === 'Once a week') return selectedDays.length === 1;
   if (pattern.label === 'Custom') return selectedDays.length > 1 && !MEETING_PATTERNS.some((option) => option.days?.length === selectedDays.length && option.days.every((day) => selectedDays.includes(day)));
@@ -591,7 +595,7 @@ function WorkspaceApp({ user, onLogout }) {
       },
       Instructors: {
         headers: ['InstructorEmail', 'InstructorName', 'AcademicRank', 'QualifiedCourses', 'PreferredCourses', 'PreferredTimeBlocks', 'MaximumCourseLoad', 'PrefersBackToBack'],
-        row: ['jordan.lee@albany.edu', 'Dr. Jordan Lee', 'Assistant Professor', 'CSI 501; CSI 502', 'CSI 501', 'Monday 09:20-10:10', '3', 'false'],
+        row: ['jordan.lee@albany.edu', 'Dr. Jordan Lee', 'Assistant Professor', 'CSI 501; CSI 502', 'CSI 501', 'Monday 15:00-16:20', '3', 'false'],
       },
       Rooms: {
         headers: ['RoomNumber', 'Building', 'Capacity', 'RoomType', 'Equipment'],
@@ -599,11 +603,11 @@ function WorkspaceApp({ user, onLogout }) {
       },
       InstructorAvailability: {
         headers: ['InstructorEmail', 'Semester', 'Day', 'TimeBlock'],
-        row: ['jordan.lee@albany.edu', semester, 'Monday', '09:20-10:10'],
+        row: ['jordan.lee@albany.edu', semester, 'Monday', '15:00-16:20'],
       },
       RoomAvailability: {
         headers: ['RoomNumber', 'Day', 'TimeBlock'],
-        row: ['D-101', 'Monday', '09:20-10:10'],
+        row: ['D-101', 'Monday', '15:00-16:20'],
       },
       Constraints: {
         headers: ['ConstraintName', 'Description', 'Type', 'Priority', 'Enabled', 'Source'],
@@ -1096,7 +1100,7 @@ function WorkspaceApp({ user, onLogout }) {
   )), [semesterSavedDrafts, savedDraftSearch]);
   const days = SCHEDULE_DAYS;
   const scheduleDays = [...days, 'Asynchronous'];
-  const enabledInstructorBlocks = (workspace.scheduleBlocks || []).filter((block) => block.enabled && block.courseTypes?.length)
+  const enabledInstructorBlocks = (workspace.scheduleBlocks || [])
   const editAllowedBlocks = (workspace.scheduleBlocks || []).filter((block) => block.enabled && block.courseTypes?.includes('Lecture'))
   const editDecision = useMemo(() => {
     if (!editingSection) return { qualified: [], recommendations: [], issues: [], warnings: [], workload: 0, course: null }
@@ -1127,8 +1131,10 @@ function WorkspaceApp({ user, onLogout }) {
     const roomConflict = (room) => !isAsync && meetingDays.some((day) => sections.some((item) => item.courseCode?.toLowerCase() !== section.courseCode?.toLowerCase() && item.roomId === room.id && sectionMeetingDays(item).includes(day) && item.timeBlock === editForm.timeBlock))
     const issues = []
     const warnings = []
+    const selectedTimeBlock = editAllowedBlocks.find((block) => block.timeBlock === editForm.timeBlock)
     if (!isAsync && meetingDays.length === 0) issues.push('Choose at least one weekday for this course.')
     if (!editAllowedBlocks.some((block) => block.timeBlock === editForm.timeBlock)) issues.push('Select an approved lecture time block.')
+    if (!isAsync && selectedTimeBlock && meetingDays.some((day) => !isUniversityBlockAvailable(selectedTimeBlock, day))) issues.push(`${selectedTimeBlock.label} is not available on every selected day under the university schedule.`)
     if (!editForm.instructorId) issues.push('Assign an instructor.')
     else if (selectedInstructor && !selectedInstructor.qualifies) issues.push(`${selectedInstructor.name} is not qualified to teach ${section.courseCode}.`)
     if (selectedInstructor?.qualifies && !selectedInstructor.available) issues.push(`${selectedInstructor.name} is not available on every selected day (${meetingDays.join(', ')}) at ${editForm.timeBlock}.`)
@@ -1189,6 +1195,10 @@ function WorkspaceApp({ user, onLogout }) {
     const statusMatches = !scheduleFilters.status || (scheduleFilters.status === 'conflict' ? hasConflict : !hasConflict)
     return courseMatches && instructorMatches && roomMatches && dayMatches && timeMatches && statusMatches
   }), [draft?.sections, scheduleFilters, conflictCourseCodes])
+  const scheduleGridBlocks = useMemo(() => (workspace.scheduleBlocks || []).filter((block) =>
+    block.category !== 'Asynchronous' && String(block.timeBlock || '').toUpperCase() !== 'ASYNC'
+  ), [workspace.scheduleBlocks])
+  const scheduleGridBlockIds = useMemo(() => new Set(scheduleGridBlocks.map((block) => String(block.timeBlock || '').toUpperCase())), [scheduleGridBlocks])
   const scheduleCourseColors = useMemo(() => {
     const courseCodes = [...new Set((draft?.sections || []).map((section) => String(section.courseCode || '').trim().toUpperCase()).filter(Boolean))]
     const colors = new Map()
@@ -1202,7 +1212,8 @@ function WorkspaceApp({ user, onLogout }) {
   }, [draft?.sections])
   const unplacedScheduleSections = useMemo(() => (draft?.sections || []).filter((section) =>
     !section.timeBlock || sectionMeetingDays(section).length === 0
-  ), [draft?.sections])
+      || (String(section.timeBlock).toUpperCase() !== 'ASYNC' && !scheduleGridBlockIds.has(String(section.timeBlock).toUpperCase()))
+  ), [draft?.sections, scheduleGridBlockIds])
   const scheduleInstructorOptions = [...new Map([
     ...workspace.instructors.map((item) => [item.id, { id: item.id, name: item.name }]),
     ...(draft?.sections || []).filter((section) => section.instructorId).map((section) => [section.instructorId, { id: section.instructorId, name: section.instructorName }]),
@@ -1212,6 +1223,10 @@ function WorkspaceApp({ user, onLogout }) {
     ...(draft?.sections || []).filter((section) => section.roomId).map((section) => [section.roomId, { id: section.roomId, name: section.roomNumber }]),
   ].filter(([id]) => id)).values()]
   const scheduleTimeOptions = [...new Set((draft?.sections || []).map((section) => section.timeBlock).filter(Boolean))].sort()
+  const visibleScheduleDays = days.filter((day) => !scheduleFilters.day || scheduleFilters.day === day)
+  const visibleScheduleBlocks = scheduleGridBlocks.filter((block) =>
+    scheduleFilters.timeBlock !== '__unassigned__' && (!scheduleFilters.timeBlock || scheduleFilters.timeBlock === block.timeBlock)
+  )
   const hasScheduleFilters = Object.values(scheduleFilters).some(Boolean)
   const scheduleUtilization = useMemo(() => {
     const sections = filteredScheduleSections
@@ -1420,8 +1435,8 @@ function WorkspaceApp({ user, onLogout }) {
 
     const courseType = 'Lecture'
     const candidateDays = SCHEDULE_DAYS
-    const candidateTimes = (workspace.scheduleBlocks || []).filter((block) => block.enabled && block.courseTypes?.includes(courseType)).map((block) => block.timeBlock)
     for (const day of candidateDays) {
+      const candidateTimes = (workspace.scheduleBlocks || []).filter((block) => block.enabled && block.courseTypes?.includes(courseType) && isUniversityBlockAvailable(block, day)).map((block) => block.timeBlock)
       for (const timeBlock of candidateTimes) {
         if (day === section.day && timeBlock === section.timeBlock) continue
         const assignedRoom = workspace.rooms.find((room) => room.id === section.roomId)
@@ -1462,7 +1477,7 @@ function WorkspaceApp({ user, onLogout }) {
       toast.error('Please select an assignment first.')
       return
     }
-    if (!editAllowedBlocks.some((block) => block.timeBlock === editForm.timeBlock)) {
+    if (!editAllowedBlocks.some((block) => block.timeBlock === editForm.timeBlock) || ((editForm.meetingDays || []).some((day) => day !== 'Asynchronous') && (editForm.meetingDays || []).some((day) => !isUniversityBlockAvailable(editAllowedBlocks.find((block) => block.timeBlock === editForm.timeBlock), day)))) {
       toast.error('Select an enabled university block for this course type before saving.')
       return
     }
@@ -2119,10 +2134,11 @@ function WorkspaceApp({ user, onLogout }) {
                               <div className="room-availability-options">
                                 {['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'].map((day) => <fieldset key={day}>
                                   <legend>{day}</legend>
-                                  {(workspace.scheduleBlocks || []).filter((block) => block.enabled && block.courseTypes?.length && block.category !== 'Asynchronous').map((block) => {
+                                  {(workspace.scheduleBlocks || []).filter((block) => block.category !== 'Asynchronous').map((block) => {
                                     const selection = `${day} ${block.timeBlock}`
                                     const roomId = item.id || item._id
-                                    return <label key={selection}><input type="checkbox" checked={(roomAvailabilityDraft[roomId] || []).includes(selection)} onChange={() => toggleRoomAvailability(roomId, selection)} />{block.label}</label>
+                                    const allowed = isUniversityBlockAvailable(block, day)
+                                    return <label key={selection} className={!allowed ? 'university-block-unavailable' : ''}><input type="checkbox" checked={(roomAvailabilityDraft[roomId] || []).includes(selection)} disabled={!allowed} onChange={() => toggleRoomAvailability(roomId, selection)} />{block.label}{!allowed && <small>{block.reservedDays?.includes(day) ? (block.reservationLabel || 'Reserved') : 'Unavailable'}</small>}</label>
                                   })}
                                 </fieldset>)}
                               </div>
@@ -2157,8 +2173,9 @@ function WorkspaceApp({ user, onLogout }) {
                       {scheduleBlockDraft.map((block) => (
                         <article className={`schedule-block-row${block.enabled ? '' : ' is-disabled'}`} key={block.timeBlock}>
                           <div className="schedule-block-main">
-                            <label className="schedule-block-enable"><input type="checkbox" checked={Boolean(block.enabled)} onChange={(event) => updateScheduleBlock(block.timeBlock, (current) => ({ ...current, enabled: event.target.checked }))} /><span>{block.label}</span></label>
+                            <label className="schedule-block-enable"><input type="checkbox" checked={Boolean(block.enabled)} disabled={!block.availableDays?.length && block.category !== 'Asynchronous'} onChange={(event) => updateScheduleBlock(block.timeBlock, (current) => ({ ...current, enabled: event.target.checked }))} /><span>{block.label}</span></label>
                             <span className={`schedule-block-category ${String(block.category).toLowerCase()}`}>{block.category === 'Normal' ? 'Daytime' : block.category}</span>
+                            <small className="schedule-block-days">{block.availableDays?.length ? `University days: ${block.availableDays.join(', ')}` : block.category === 'Asynchronous' ? 'Flexible format' : 'Not available under university schedule'}{block.reservedDays?.length ? ` · ${block.reservationLabel || 'Reserved'} on ${block.reservedDays.join(' and ')}` : ''}</small>
                           </div>
                           <fieldset disabled={!block.enabled}>
                             <legend>Available for</legend>
@@ -2259,7 +2276,7 @@ function WorkspaceApp({ user, onLogout }) {
                       <p><b>Instructors:</b> InstructorEmail, InstructorName, AcademicRank, QualifiedCourses, PreferredCourses, PreferredTimeBlocks, MaximumCourseLoad, PrefersBackToBack. Email is required and normalized to lowercase.</p>
                       <p><b>InstructorAvailability:</b> InstructorEmail or InstructorName, Day, TimeBlock. Either identifier works; if both are present, email is matched first. Semester is optional and, when supplied, must match the selected semester.</p>
                       <p><b>Rooms:</b> RoomNumber, Building, Capacity, RoomType, Equipment</p>
-                      <p><b>Availability sheets:</b> InstructorEmail or InstructorName for instructor availability; RoomNumber for room availability; Day and TimeBlock are required. Use an approved time block value such as <code>09:20-10:10</code>. Asynchronous instructor availability uses <code>Asynchronous</code> and <code>ASYNC</code>.</p>
+                      <p><b>Availability sheets:</b> InstructorEmail or InstructorName for instructor availability; RoomNumber for room availability; Day and TimeBlock are required. Use an approved time block value such as <code>15:00-16:20</code> and match it to its university-approved days. Asynchronous instructor availability uses <code>Asynchronous</code> and <code>ASYNC</code>.</p>
                       <p><b>Constraints:</b> ConstraintName, Description, Type, Priority, Enabled, Source.</p>
                       <small>Separate qualified courses, preferred courses, or equipment items with semicolons. PrefersBackToBack accepts true/false, yes/no, or 1/0. Unrecognized optional InstructorName or RoomNumber references appear as warnings.</small>
                     </div>
@@ -2421,25 +2438,33 @@ function WorkspaceApp({ user, onLogout }) {
                     </button>
                   })}</div>
                 </section>}
-                <p className="course-color-note"><span className="course-color-dots" aria-hidden="true"><i /><i /><i /></span> Course colors stay consistent across all meeting days.</p>
-                <div className="calendar">
-                  {days.filter((day) => !scheduleFilters.day || scheduleFilters.day === day).map((day) => (
-                    <div className="day" key={day}>
-                      <h3><span>{day}</span><span className="day-count">{filteredScheduleSections.filter((section) => sectionMeetingDays(section).includes(day)).length}</span></h3>
-                      {filteredScheduleSections.filter((section) => sectionMeetingDays(section).includes(day))
-                        .map((s, i) => (
-                          <button className={`course ${scheduleCourseColors.get(String(s.courseCode || '').trim().toUpperCase()) || ''}${courseHasConflict(s.courseCode, conflictCourseCodes) ? ' has-scheduling-conflict' : ''}`} key={`${s.courseCode}-${i}`} onClick={() => startEdit(s)} aria-label={`Edit ${s.courseCode} assignment${courseHasConflict(s.courseCode, conflictCourseCodes) ? ', scheduling conflict' : ''}`}>
-                            <span className="course-topline"><b>{s.courseCode}</b><span className="course-badges">{courseHasConflict(s.courseCode, conflictCourseCodes) && <i className="course-conflict-dot" role="img" aria-label="Scheduling conflict" title="Scheduling conflict" />}<span className="course-kind">{s.timeBlock === 'ASYNC' ? 'Async' : sectionMeetingDays(s).length > 1 ? sectionMeetingDays(s).map((meetingDay) => DAY_ABBREVIATIONS[meetingDay] || meetingDay).join('/') : 'Lecture'}</span></span></span>
-                            <strong className="course-time">{formatScheduleTimeBlock(s.timeBlock, workspace.scheduleBlocks)}</strong>
-                            <span className="course-meta">⌖ {s.timeBlock === 'ASYNC' ? 'Online / asynchronous' : s.roomNumber || "Room unassigned"}</span>
-                            <span className="course-meta">◉ {s.instructorName || "Instructor unassigned"}</span>
-                            <span className="course-hint">Click to edit <span aria-hidden="true">↗</span></span>
-                          </button>
-                        ))}
-                      {!filteredScheduleSections.some((section) => sectionMeetingDays(section).includes(day)) && <p className="day-empty">{hasScheduleFilters ? 'No matching courses' : 'No assignments'}</p>}
-                    </div>
-                  ))}
+                <div className="schedule-grid-legend" aria-label="Schedule grid legend">
+                  <span><i className="legend-course-colors" aria-hidden="true"><b /><b /><b /></i>Same course color repeats on meeting days</span>
+                  <span><i className="legend-empty-cell" aria-hidden="true" />Empty cell: no course assigned</span>
+                  <span><i className="legend-blocked-cell" aria-hidden="true">▣</i>Unavailable by rule</span>
+                  <span><i className="course-conflict-dot" aria-hidden="true" />Scheduling conflict</span>
                 </div>
+                {visibleScheduleDays.length > 0 ? <div className="schedule-grid-scroll">
+                  <table className="schedule-grid" aria-label="Weekly course timetable">
+                    <thead><tr><th scope="col">Time block</th>{visibleScheduleDays.map((day) => <th scope="col" key={day}>{day}<span className="schedule-grid-day-count">{filteredScheduleSections.filter((section) => sectionMeetingDays(section).includes(day) && scheduleGridBlockIds.has(String(section.timeBlock || '').toUpperCase())).length}</span></th>)}</tr></thead>
+                    <tbody>{visibleScheduleBlocks.map((block) => {
+                      return <tr key={block.timeBlock}>
+                        <th scope="row"><strong>{block.label || formatScheduleTimeBlock(block.timeBlock, workspace.scheduleBlocks)}</strong><small>{block.category === 'Evening' ? 'Evening' : 'Daytime'}</small></th>
+                        {visibleScheduleDays.map((day) => {
+                          const assignedSections = filteredScheduleSections.filter((section) => section.timeBlock === block.timeBlock && sectionMeetingDays(section).includes(day))
+                          const isUnavailable = !isUniversityBlockAvailable(block, day)
+                          const isReserved = (block.reservedDays || []).some((reservedDay) => reservedDay.toLowerCase() === day.toLowerCase())
+                          return <td className={isUnavailable ? 'schedule-grid-cell-unavailable' : ''} key={`${block.timeBlock}-${day}`}>
+                            {assignedSections.length ? assignedSections.map((section, index) => <button type="button" className={`schedule-grid-course ${scheduleCourseColors.get(String(section.courseCode || '').trim().toUpperCase()) || ''}${courseHasConflict(section.courseCode, conflictCourseCodes) ? ' has-scheduling-conflict' : ''}`} key={`${section.courseCode}-${section.sectionNumber || index}`} onClick={() => startEdit(section)} aria-label={`Edit ${section.courseCode} on ${day}${courseHasConflict(section.courseCode, conflictCourseCodes) ? ', scheduling conflict' : ''}`}>
+                              <span className="schedule-grid-course-topline"><strong>{section.courseCode}</strong><span className="course-badges">{courseHasConflict(section.courseCode, conflictCourseCodes) && <i className="course-conflict-dot" role="img" aria-label="Scheduling conflict" title="Scheduling conflict" />}<span className="schedule-grid-pattern">{section.timeBlock === 'ASYNC' ? 'Async' : sectionMeetingDays(section).length > 1 ? sectionMeetingDays(section).map((meetingDay) => DAY_ABBREVIATIONS[meetingDay] || meetingDay).join('/') : 'Once weekly'}</span></span></span>
+                              <span className="schedule-grid-course-detail">{section.roomNumber || 'Room unassigned'} · {section.instructorName || 'Instructor unassigned'}</span>
+                            </button>) : isUnavailable ? <span className="schedule-grid-blocked-label"><i aria-hidden="true">▣</i>{isReserved ? (block.reservationLabel || 'Reserved') : 'Unavailable'}</span> : null}
+                          </td>
+                        })}
+                      </tr>
+                    })}</tbody>
+                  </table>
+                </div> : scheduleFilters.day === 'Asynchronous' ? <div className="schedule-grid-empty">Asynchronous assignments are shown below.</div> : <div className="schedule-grid-empty">Select a weekday and time block filter to view scheduled courses.</div>}
                 {(scheduleFilters.day === 'Asynchronous' || (!scheduleFilters.day && filteredScheduleSections.some((section) => sectionMeetingDays(section).includes('Asynchronous')))) && <section className="async-schedule" aria-label="Asynchronous courses">
                   <div className="async-schedule-heading"><div><span className="eyebrow">FLEXIBLE FORMAT</span><h3>Asynchronous</h3><p>Courses without a weekly meeting time.</p></div><span className="day-count">{filteredScheduleSections.filter((section) => sectionMeetingDays(section).includes('Asynchronous')).length}</span></div>
                   <div className="async-course-grid">{filteredScheduleSections.filter((section) => sectionMeetingDays(section).includes('Asynchronous')).map((section, index) => <button className={`course ${scheduleCourseColors.get(String(section.courseCode || '').trim().toUpperCase()) || ''}${courseHasConflict(section.courseCode, conflictCourseCodes) ? ' has-scheduling-conflict' : ''}`} key={`${section.courseCode}-${section.sectionNumber || index}`} onClick={() => startEdit(section)} aria-label={`Edit ${section.courseCode} assignment${courseHasConflict(section.courseCode, conflictCourseCodes) ? ', scheduling conflict' : ''}`}>

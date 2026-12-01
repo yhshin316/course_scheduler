@@ -169,24 +169,28 @@ function InstructorAvailabilityEditor({
                         const selection = `${day} ${block.timeBlock}`
                         const selected = isAvailable(day, block.timeBlock)
                         const preferred = selected && isPreferred(day, block.timeBlock)
+                        const reserved = (block.reservedDays || []).some((reservedDay) => reservedDay.toLowerCase() === day.toLowerCase())
+                        const allowed = block.enabled !== false && (block.courseTypes || []).includes('Lecture') && !reserved
+                          && (!(block.availableDays || []).length || block.availableDays.some((availableDay) => availableDay.toLowerCase() === day.toLowerCase()))
                         return (
-                          <td key={day}>
-                            <div className={`instructor-time-cell${selected ? ' is-available' : ''}${preferred ? ' is-preferred' : ''}`}>
+                          <td key={day} className={!allowed ? 'university-block-unavailable' : ''}>
+                            <div className={`instructor-time-cell${selected ? ' is-available' : ''}${preferred ? ' is-preferred' : ''}${!allowed ? ' is-disabled' : ''}`}>
                               <button
                                 type="button"
                                 className="instructor-time-availability"
-                                aria-label={`${day} ${block.label}: ${selected ? 'available, remove availability' : 'mark available'}`}
+                                aria-label={`${day} ${block.label}: ${!allowed ? (reserved ? (block.reservationLabel || 'reserved') : 'unavailable by university schedule') : selected ? 'available, remove availability' : 'mark available'}`}
                                 aria-pressed={selected}
+                                disabled={!allowed}
                                 onClick={() => onToggleAvailability(selection)}
                               >
-                                {selected ? '✓' : ''}
+                                {selected ? '✓' : !allowed ? (reserved ? 'R' : '—') : ''}
                               </button>
                               <button
                                 type="button"
                                 className="instructor-time-preference"
                                 aria-label={`${day} ${block.label}: ${preferred ? 'remove preferred time' : 'mark preferred'}`}
                                 aria-pressed={preferred}
-                                disabled={!selected}
+                                disabled={!selected || !allowed}
                                 onClick={() => onTogglePreferredTime(day, block.timeBlock)}
                               >
                                 {preferred ? '★' : '☆'}

@@ -3,7 +3,7 @@ import { expect, test as base } from '@playwright/test'
 /* oxlint-disable react-hooks/rules-of-hooks -- Playwright fixtures use the injected use callback, not React hooks. */
 
 const apiUrl = 'http://127.0.0.1:8081'
-const block = '09:20-10:10'
+const block = '15:00-16:20'
 
 async function expectSuccess(response, action) {
   if (response.ok()) return response

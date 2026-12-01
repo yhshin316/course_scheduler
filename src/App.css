@@ -1763,6 +1763,42 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--ualbany-purple
 }
 .course-badges { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 7px; }
 .course-conflict-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #c83e46; box-shadow: 0 0 0 3px #f9e5e6; }
+.schedule-grid-legend { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 20px; margin: 14px 0 10px; padding: 11px 13px; border: 1px solid #e2e7eb; border-radius: 10px; background: #fff; color: #536d7e; font-size: 10px; }
+.schedule-grid-legend > span { display: inline-flex; align-items: center; gap: 7px; }
+.legend-course-colors { display: inline-flex; gap: 3px; }
+.legend-course-colors b { width: 11px; height: 11px; border: 1px solid #c8dceb; border-radius: 3px; background: #eff6fb; }
+.legend-course-colors b:nth-child(2) { border-color: #dfd1eb; background: #f5f0f9; }
+.legend-course-colors b:nth-child(3) { border-color: #c6e2cc; background: #eff8f0; }
+.legend-empty-cell { width: 13px; height: 13px; border: 1px solid #dce4e9; border-radius: 3px; background: #fff; }
+.legend-blocked-cell { display: grid; place-items: center; width: 16px; height: 14px; border-radius: 3px; background: #e9ecef; color: #77838c; font-size: 10px; font-style: normal; }
+.schedule-grid-scroll { width: 100%; overflow: auto; border: 1px solid #dfe6eb; border-radius: 12px; background: #fff; }
+.schedule-grid { width: 100%; min-width: 980px; border-collapse: separate; border-spacing: 0; table-layout: fixed; }
+.schedule-grid th, .schedule-grid td { border-right: 1px solid #e6ebef; border-bottom: 1px solid #e6ebef; }
+.schedule-grid tr > :last-child { border-right: 0; }
+.schedule-grid tbody tr:last-child > * { border-bottom: 0; }
+.schedule-grid thead th { position: sticky; top: 0; z-index: 1; height: 48px; padding: 10px 12px; background: #f6f2f8; color: var(--ualbany-purple); font-size: 11px; font-weight: 800; letter-spacing: .55px; text-align: center; text-transform: uppercase; }
+.schedule-grid thead th:first-child { position: sticky; left: 0; z-index: 3; width: 184px; text-align: left; box-shadow: 3px 0 6px rgba(33, 50, 64, .08); }
+.schedule-grid-day-count { display: inline-grid; place-items: center; min-width: 19px; height: 19px; margin-left: 7px; padding: 0 4px; border-radius: 6px; background: #fff; color: #536d7e; font-size: 9px; letter-spacing: 0; }
+.schedule-grid tbody th { position: sticky; left: 0; z-index: 2; width: 184px; height: 62px; padding: 9px 12px; background: #fbfafc; text-align: left; vertical-align: middle; box-shadow: 3px 0 6px rgba(33, 50, 64, .06); }
+.schedule-grid tbody th strong { display: block; color: #28465c; font-size: 11px; line-height: 1.35; }
+.schedule-grid tbody th small { display: block; margin-top: 3px; color: #87949c; font-size: 8px; font-weight: 750; letter-spacing: .5px; text-transform: uppercase; }
+.schedule-grid td { height: 62px; padding: 5px; background: #fff; vertical-align: middle; }
+.schedule-grid-row-unavailable th, .schedule-grid-cell-unavailable { background: #f0f1f3 !important; }
+.schedule-grid-row-unavailable th strong { color: #707a81; }
+.schedule-grid-blocked-label { display: inline-flex; align-items: center; justify-content: center; gap: 6px; width: 100%; min-height: 34px; border: 1px solid #dfe2e5; border-radius: 7px; background: #e8eaed; color: #707980; font-size: 9px; font-weight: 700; }
+.schedule-grid-course { display: grid; gap: 5px; width: 100%; min-height: 47px; padding: 7px 8px; border: 1px solid var(--course-card-border, #dfe6eb); border-left: 3px solid var(--course-card-accent, #a4b6c0); border-radius: 7px; background: var(--course-card-bg, #f8fafb); color: var(--course-card-text, #29495e); text-align: left; cursor: pointer; transition: box-shadow .15s, transform .15s; }
+.schedule-grid-course:hover { transform: translateY(-1px); box-shadow: 0 3px 9px rgba(33, 50, 64, .12); }
+.schedule-grid-course:focus-visible { outline: 3px solid var(--ualbany-purple); outline-offset: 2px; }
+.schedule-grid-course-topline { display: flex; align-items: center; justify-content: space-between; gap: 5px; min-width: 0; }
+.schedule-grid-course-topline > strong { min-width: 0; overflow-wrap: anywhere; font-size: 10px; }
+.schedule-grid-pattern { display: inline-flex; align-items: center; min-height: 18px; padding: 2px 5px; border-radius: 6px; background: var(--course-card-badge, #edf1f3); color: var(--course-card-text, #536d7e); font-size: 8px; font-weight: 800; white-space: nowrap; }
+.schedule-grid-course-detail { overflow: hidden; color: var(--course-card-muted, #627987); font-size: 8px; line-height: 1.25; text-overflow: ellipsis; white-space: nowrap; }
+.schedule-grid-empty { margin: 10px 0; padding: 18px; border: 1px dashed #d9e1e6; border-radius: 9px; color: #637a89; font-size: 11px; text-align: center; }
+@media (max-width: 600px) {
+  .schedule-grid-legend { gap: 9px 14px; padding: 10px; }
+  .schedule-grid { min-width: 920px; }
+  .schedule-grid thead th:first-child, .schedule-grid tbody th { width: 150px; }
+}
 .unplaced-courses-panel { margin: 14px 0; padding: 15px 16px; border: 1px solid #edd4a6; border-radius: 12px; background: #fffaf0; }
 .unplaced-courses-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 11px; }
 .unplaced-courses-heading strong { color: #684a19; font-size: 12px; }
@@ -2046,3 +2082,4 @@ html { scroll-behavior: smooth; }
 }
 .profile-menu{position:relative;align-self:center}.profile-menu summary{list-style:none;cursor:pointer;width:40px;height:40px;border:2px solid #e8d7a5;border-radius:50%;overflow:hidden;background:#503179;color:white;display:grid;place-items:center;font-weight:800}.profile-menu summary::-webkit-details-marker{display:none}.profile-menu summary img{width:100%;height:100%;object-fit:cover}.profile-menu-panel{position:absolute;z-index:20;right:0;top:48px;width:230px;padding:16px;border:1px solid #e8e1ef;border-radius:12px;background:#fff;box-shadow:0 12px 36px #23153226;display:grid;gap:7px}.profile-menu-panel strong{color:#39255d}.profile-menu-panel span{font-size:12px;color:#6e6877;overflow-wrap:anywhere}.profile-menu-panel button{margin-top:8px;padding:9px 12px;border:0;border-radius:8px;background:#f3eef9;color:#493067;font-weight:700;cursor:pointer}
 .profile-menu summary span{display:grid;width:100%;height:100%;place-items:center}.welcome-message{color:#5e5269;font-weight:550}
+.schedule-block-days{flex-basis:100%;color:#647b8d;font-size:12px}.schedule-block-main{flex-wrap:wrap}.university-block-unavailable{background:#f0f2f4!important;color:#8a939a!important}.university-block-unavailable small{display:block;color:#77838b;font-size:10px}.instructor-time-cell.is-disabled{background:#eef1f3!important;border-color:#d9dfe3!important}.instructor-time-cell.is-disabled button{color:#8b969d!important;cursor:not-allowed!important}
