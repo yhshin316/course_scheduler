@@ -5,6 +5,7 @@ import WorkspaceFooter from './components/workspace/WorkspaceFooter.jsx'
 import WorkspaceHeader from './components/workspace/WorkspaceHeader.jsx'
 import WorkspaceSidebar from './components/workspace/WorkspaceSidebar.jsx'
 import SemesterManagement from './components/workspace/SemesterManagement.jsx'
+import InstructorFormDialog from './components/workspace/InstructorFormDialog.jsx'
 import InstructorAvailabilityEditor from './components/workspace/InstructorAvailabilityEditor.jsx'
 import StatCard from './components/workspace/StatCard.jsx'
 import WorkflowProgress from './components/workspace/WorkflowProgress.jsx'
@@ -237,6 +238,9 @@ function WorkspaceApp({ user, onLogout }) {
   const [instructorSettingsDraft, setInstructorSettingsDraft] = useState({});
   const [roomAvailabilityDraft, setRoomAvailabilityDraft] = useState({});
   const [savingInstructorAvailabilityId, setSavingInstructorAvailabilityId] = useState(null);
+  const [isAddInstructorOpen, setIsAddInstructorOpen] = useState(false);
+  const [isAddingInstructor, setIsAddingInstructor] = useState(false);
+  const [instructorBeingEdited, setInstructorBeingEdited] = useState(null);
   const [savingRoomAvailabilityId, setSavingRoomAvailabilityId] = useState(null);
   const [importFiles, setImportFiles] = useState([]);
   const [importPreview, setImportPreview] = useState(null);
@@ -328,7 +332,6 @@ function WorkspaceApp({ user, onLogout }) {
       setWorkspace({ ...nextWorkspace, constraints })
       setConnected(true);
       setMessage(`Planning data loaded for ${semester}.`);
-      toast.success(`${semester} planning data loaded.`)
     } catch (error) {
       setConnected(false);
       setMessage(`Backend connection failed: ${error.message}`);
@@ -576,6 +579,61 @@ function WorkspaceApp({ user, onLogout }) {
     }
   }
 
+  async function createInstructor(instructor) {
+    setIsAddingInstructor(true)
+    try {
+      const created = await request('/api/instructors', {
+        method: 'POST',
+        body: JSON.stringify(instructor),
+      })
+      const instructorForSemester = {
+        ...created,
+        semesterAvailableBlocks: [],
+        semesterMaximumCourseLoad: created.maximumCourseLoad ?? instructor.maximumCourseLoad,
+        semesterPreferredCourses: [],
+        semesterPreferredDays: [],
+        semesterPreferredTimeBlocks: [],
+      }
+      setWorkspace((current) => ({ ...current, instructors: [...current.instructors, instructorForSemester] }))
+      setInstructorSearch('')
+      setIsAddInstructorOpen(false)
+      toast.success(`${created.name} added. Set teaching availability for ${semester} on their card.`)
+    } catch (error) {
+      toast.error(`Could not add instructor: ${error.message}`)
+    } finally {
+      setIsAddingInstructor(false)
+    }
+  }
+
+  async function updateInstructor(instructor) {
+    if (!instructorBeingEdited) return
+    const instructorId = instructorBeingEdited.id || instructorBeingEdited._id
+    setIsAddingInstructor(true)
+    try {
+      await request(`/api/instructors/${encodeURIComponent(instructorId)}`, {
+        method: 'PUT',
+        body: JSON.stringify({
+          name: instructor.name,
+          email: instructor.email,
+          academicRank: instructor.academicRank,
+          qualifiedCourses: instructor.qualifiedCourses,
+        }),
+      })
+      setWorkspace((current) => ({
+        ...current,
+        instructors: current.instructors.map((item) => (item.id || item._id) === instructorId
+          ? { ...item, name: instructor.name, email: instructor.email, academicRank: instructor.academicRank, qualifiedCourses: instructor.qualifiedCourses }
+          : item),
+      }))
+      setInstructorBeingEdited(null)
+      toast.success(`${instructor.name} updated.`)
+    } catch (error) {
+      toast.error(`Could not update instructor: ${error.message}`)
+    } finally {
+      setIsAddingInstructor(false)
+    }
+  }
+
   async function previewScheduleImport() {
     if (!importFiles.length) {
       toast.error('Choose one Excel workbook or one or more CSV files first.')
@@ -695,18 +753,23 @@ function WorkspaceApp({ user, onLogout }) {
   }, [workspace.scheduleBlocks]);
 
   useEffect(() => {
-    setInstructorAvailabilityDraft(Object.fromEntries(workspace.instructors.map((item) => [
-      item.id || item._id,
-      item.semesterAvailableBlocks ?? item.availableBlocks ?? [],
-    ]).filter(([id]) => id)))
+    setInstructorAvailabilityDraft((current) => Object.fromEntries(workspace.instructors.map((item) => {
+      const id = item.id || item._id
+      return [id, current[id] ?? item.semesterAvailableBlocks ?? item.availableBlocks ?? []]
+    }).filter(([id]) => id)))
   }, [workspace.instructors]);
 
   useEffect(() => {
-    setInstructorSettingsDraft(Object.fromEntries(workspace.instructors.map((item) => [
-      item.id || item._id,
-      { maximumCourseLoad: item.semesterMaximumCourseLoad ?? item.maximumCourseLoad ?? 2, preferredCourses: (item.semesterPreferredCourses ?? item.preferredCourses ?? []).join(', '), preferredDays: item.semesterPreferredDays ?? [], preferredTimeBlocks: item.semesterPreferredTimeBlocks ?? [] },
-    ]).filter(([id]) => id)))
+    setInstructorSettingsDraft((current) => Object.fromEntries(workspace.instructors.map((item) => {
+      const id = item.id || item._id
+      return [id, current[id] ?? { maximumCourseLoad: item.semesterMaximumCourseLoad ?? item.maximumCourseLoad ?? 2, preferredCourses: (item.semesterPreferredCourses ?? item.preferredCourses ?? []).join(', '), preferredDays: item.semesterPreferredDays ?? [], preferredTimeBlocks: item.semesterPreferredTimeBlocks ?? [] }]
+    }).filter(([id]) => id)))
   }, [workspace.instructors]);
+
+  useEffect(() => {
+    setInstructorAvailabilityDraft({})
+    setInstructorSettingsDraft({})
+  }, [semester])
 
   useEffect(() => {
     setRoomAvailabilityDraft(Object.fromEntries(workspace.rooms.map((room) => [
@@ -1140,7 +1203,7 @@ function WorkspaceApp({ user, onLogout }) {
   const enabledInstructorBlocks = (workspace.scheduleBlocks || [])
   const editAllowedBlocks = (workspace.scheduleBlocks || []).filter((block) => block.enabled && block.courseTypes?.includes('Lecture'))
   const editDecision = useMemo(() => {
-    if (!editingSection) return { qualified: [], recommendations: [], issues: [], warnings: [], workload: 0, course: null }
+    if (!editingSection) return { qualified: [], recommendations: [], issues: [], warnings: [], course: null }
     const section = editingSection
     const course = workspace.offerings.find((item) => item.id === section.courseOfferingId || item._id === section.courseOfferingId || item.courseCode?.toLowerCase() === section.courseCode?.toLowerCase())
     const sections = draft?.sections || []
@@ -1217,7 +1280,7 @@ function WorkspaceApp({ user, onLogout }) {
       }
     }
     recommendations.sort((left, right) => right.score - left.score)
-    return { qualified: qualified.filter((item) => item.qualifies), recommendations: recommendations.slice(0, 3), issues, warnings, workload: selectedInstructor?.assignments || 0, course }
+    return { qualified: qualified.filter((item) => item.qualifies), recommendations: recommendations.slice(0, 3), issues, warnings, course }
   }, [editingSection, editForm, draft?.sections, workspace.offerings, workspace.instructors, workspace.rooms, editAllowedBlocks, days])
   const scheduledCount = draft?.sections?.length || 0
   const assignedCount = draft?.sections?.filter((section) => section.instructorId && (section.roomId || section.timeBlock === 'ASYNC') && section.day && section.timeBlock).length || 0
@@ -1288,11 +1351,6 @@ function WorkspaceApp({ user, onLogout }) {
     const periods = [...new Set(sections.map((section) => section.timeBlock).filter(Boolean))]
       .map((timeBlock) => ({ timeBlock, count: sections.filter((section) => section.timeBlock === timeBlock).length }))
       .sort((left, right) => right.count - left.count || left.timeBlock.localeCompare(right.timeBlock))
-    const instructorDistribution = scheduleInstructorOptions.map((item) => {
-      const assignments = sections.filter((section) => section.instructorId === item.id).length
-      const instructor = workspace.instructors.find((resource) => resource.id === item.id)
-      return { ...item, assignments, maximumLoad: instructor?.maximumCourseLoad ?? null }
-    }).sort((left, right) => right.assignments - left.assignments || (left.name || '').localeCompare(right.name || ''))
     return {
       roomUtilization: availableRoomSlots ? Math.round(occupiedRoomSlots / availableRoomSlots * 100) : null,
       occupiedRoomSlots,
@@ -1302,15 +1360,9 @@ function WorkspaceApp({ user, onLogout }) {
       unassignedInstructors: sections.filter((section) => !section.instructorId).length,
       periods,
       peakPeriod: periods[0] || null,
-      instructorDistribution,
     }
-  }, [filteredScheduleSections, workspace.rooms, workspace.instructors, workspace.scheduleBlocks, days, scheduleInstructorOptions])
+  }, [filteredScheduleSections, workspace.rooms, workspace.scheduleBlocks, days])
   const scheduleStatusLabel = validationStatus === 'valid' ? 'Valid' : validationStatus === 'issues' ? 'Needs Review' : (draft?.status || 'Not validated')
-  const instructorWorkload = useMemo(() => workspace.instructors.map((instructor) => {
-    const assignments = (draft?.sections || []).filter((section) => section.instructorId && section.instructorId === instructor.id)
-    const maximumLoad = Number(instructor.maximumCourseLoad ?? 0)
-    return { instructor, assignments, overloaded: assignments.length > maximumLoad }
-  }), [workspace.instructors, draft?.sections])
 
   async function generateDraft(skipUnsavedConfirmation = false) {
     if (!workspace.offerings.length) {
@@ -2100,9 +2152,12 @@ function WorkspaceApp({ user, onLogout }) {
                     <div>
                       <span className="eyebrow">TEACHING RESOURCES</span>
                       <h2>Instructor availability</h2>
-                      <p>Compare course qualifications, available teaching blocks, and workload limits.</p>
+                      <p>Compare course qualifications and available teaching blocks.</p>
                     </div>
-                    <span className="instructor-total">{filteredInstructors.length} <small>of {workspace.instructors.length} instructors</small></span>
+                    <div className="instructor-header-actions">
+                      <span className="instructor-total">{filteredInstructors.length} <small>of {workspace.instructors.length} instructors</small></span>
+                      <button className="add-instructor-button" type="button" onClick={() => { setInstructorBeingEdited(null); setIsAddInstructorOpen(true) }}>＋ Add instructor</button>
+                    </div>
                   </div>
                   <div className="instructor-toolbar">
                     <label className="instructor-search">
@@ -2130,6 +2185,7 @@ function WorkspaceApp({ user, onLogout }) {
                             <div className="instructor-card-head">
                               <span className="instructor-avatar" aria-hidden="true">{initials}</span>
                               <div className="instructor-identity"><h3>{item.name || 'Unnamed instructor'}</h3><span>{item.email || 'Email not provided'}</span></div>
+                              <button className="instructor-edit-button" type="button" onClick={() => { setIsAddInstructorOpen(false); setInstructorBeingEdited(item) }} aria-label={`Edit ${item.name || 'instructor'}`}>Edit</button>
                             </div>
                             <InstructorAvailabilityEditor
                               instructor={item}
@@ -2154,6 +2210,18 @@ function WorkspaceApp({ user, onLogout }) {
                     <div className="instructor-empty"><span className="empty-state-icon" aria-hidden="true">⌕</span><h3>{workspace.instructors.length ? 'No instructors match your search.' : 'No instructor availability found.'}</h3><p>{workspace.instructors.length ? 'Try a different name, course code, or time block.' : 'Instructor resources will appear here when they are available.'}</p></div>
                   )}
                 </section>
+              )}
+              {planningTab === 'instructors' && (isAddInstructorOpen || instructorBeingEdited) && (
+                <InstructorFormDialog
+                  courses={[...new Set([
+                    ...workspace.offerings.map((item) => String(item.courseCode || '').trim()),
+                    ...(instructorBeingEdited?.qualifiedCourses || []).map((course) => String(course || '').trim()),
+                  ].filter(Boolean))].sort((left, right) => left.localeCompare(right))}
+                  instructor={instructorBeingEdited || undefined}
+                  isSaving={isAddingInstructor}
+                  onClose={() => { setIsAddInstructorOpen(false); setInstructorBeingEdited(null) }}
+                  onSubmit={instructorBeingEdited ? updateInstructor : createInstructor}
+                />
               )}
               {planningTab === "rooms" && (
                 <section className="panel room-panel">
@@ -2439,7 +2507,7 @@ function WorkspaceApp({ user, onLogout }) {
                 </div>
                 <details className="schedule-utilization collapsible-schedule-section">
                   <summary className="utilization-header">
-                    <div><span className="eyebrow">SCHEDULE OVERVIEW</span><h2 id="schedule-utilization-title">Schedule utilization</h2><p>{hasScheduleFilters ? 'Summary for the courses matching the current filters.' : 'Review how courses, rooms, and instructors are distributed.'}</p></div>
+                    <div><span className="eyebrow">SCHEDULE OVERVIEW</span><h2 id="schedule-utilization-title">Schedule utilization</h2><p>{hasScheduleFilters ? 'Summary for the courses matching the current filters.' : 'Review course placement and room utilization.'}</p></div>
                     <span className="utilization-course-count">{filteredScheduleSections.length} course(s)</span>
                   </summary>
                   <div className="schedule-utilization-content">
@@ -2466,18 +2534,6 @@ function WorkspaceApp({ user, onLogout }) {
                           <div className="peak-period-list">{scheduleUtilization.periods.slice(0, 4).map((period) => <div className="peak-period-row" key={period.timeBlock}><span>{formatScheduleTimeBlock(period.timeBlock, workspace.scheduleBlocks)}</span><strong>{period.count}</strong></div>)}</div>
                         </>
                       ) : <p className="utilization-empty">No time blocks are assigned yet.</p>}
-                    </section>
-                    <section className="utilization-chart instructor-distribution" aria-labelledby="workload-distribution-title">
-                      <h3 id="workload-distribution-title">Instructor workload distribution</h3>
-                      {scheduleUtilization.instructorDistribution.length ? (
-                        <div className="instructor-distribution-list">
-                          {scheduleUtilization.instructorDistribution.map((item) => {
-                            const overloaded = item.maximumLoad != null && item.assignments > item.maximumLoad
-                            const denominator = Math.max(item.maximumLoad || 0, 1)
-                            return <div className={`instructor-distribution-row${overloaded ? ' is-overloaded' : ''}`} key={item.id}><span>{item.name || 'Unnamed instructor'}</span><div className="utilization-track"><i style={{ width: `${Math.min(100, item.assignments / denominator * 100)}%` }} /></div><strong>{item.assignments}{item.maximumLoad == null ? '' : ` / ${item.maximumLoad}`}</strong></div>
-                          })}
-                        </div>
-                      ) : <p className="utilization-empty">No instructor records are available.</p>}
                     </section>
                   </div>
                   </div>
@@ -2543,44 +2599,6 @@ function WorkspaceApp({ user, onLogout }) {
                     <span className="course-hint">Click to edit <span aria-hidden="true">↗</span></span>
                   </button>)}</div>
                 </section>}
-                <details className="workload-panel collapsible-schedule-section">
-                  <summary className="workload-header">
-                    <div>
-                      <span className="eyebrow">INSTRUCTOR LOAD</span>
-                      <h2 id="instructor-workload-title">Instructor workload</h2>
-                      <p>Compare assigned courses with each instructor’s maximum load.</p>
-                    </div>
-                    <span className="workload-count">{instructorWorkload.filter((item) => item.overloaded).length} overloaded</span>
-                  </summary>
-                  <div className="workload-content">
-                  <div className="workload-table-scroll">
-                    <table className="workload-table">
-                      <thead>
-                        <tr><th scope="col">Instructor</th><th scope="col">Assigned courses</th><th scope="col">Maximum load</th><th scope="col">Status</th><th scope="col">Actions</th></tr>
-                      </thead>
-                      <tbody>
-                        {instructorWorkload.length ? instructorWorkload.map(({ instructor, assignments, overloaded }) => (
-                          <tr key={instructor.id || instructor.name}>
-                            <td><strong>{instructor.name || 'Unnamed instructor'}</strong></td>
-                            <td><span className="workload-assignment-count">{assignments.length}</span></td>
-                            <td>{instructor.maximumCourseLoad ?? '—'}</td>
-                            <td><span className={`workload-status${overloaded ? ' is-overloaded' : ''}`}><i aria-hidden="true" />{overloaded ? 'Overloaded' : 'Available'}</span></td>
-                            <td>
-                              {assignments.length ? (
-                                <div className="workload-edit-actions">
-                                  {assignments.map((section) => <button type="button" key={section.courseCode} onClick={() => startEdit(section)} aria-label={`Edit ${section.courseCode} assignment for ${instructor.name}`}>Edit {section.courseCode}</button>)}
-                                </div>
-                              ) : <span className="workload-no-actions">No assignments</span>}
-                            </td>
-                          </tr>
-                        )) : (
-                          <tr><td colSpan="5" className="empty">No instructor records available.</td></tr>
-                        )}
-                      </tbody>
-                    </table>
-                  </div>
-                  </div>
-                </details>
                 </>
               ) : (
                 <div className="empty-state">
