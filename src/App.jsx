@@ -13,6 +13,14 @@ import "./App.css";
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || "http://localhost:8080";
 const SCHEDULE_DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"];
+const MEETING_PATTERNS = [
+  { label: 'MW', days: ['Monday', 'Wednesday'] },
+  { label: 'TuTh', days: ['Tuesday', 'Thursday'] },
+  { label: 'MWF', days: ['Monday', 'Wednesday', 'Friday'] },
+  { label: 'Once a week', days: null },
+  { label: 'Custom', days: null },
+];
+const sectionMeetingDays = (section) => section.meetingDays?.length ? section.meetingDays : (section.day ? [section.day] : []);
 
 function formatScheduleTimeBlock(timeBlock, blocks = []) {
   return blocks.find((block) => block.timeBlock === timeBlock)?.label || timeBlock || 'Unassigned'
@@ -209,6 +217,7 @@ function WorkspaceApp({ user, onLogout }) {
     instructorId: "",
     roomId: "",
     day: "Monday",
+    meetingDays: ['Monday'],
     timeBlock: "09:00-10:15",
   });
 
@@ -766,6 +775,7 @@ function WorkspaceApp({ user, onLogout }) {
       (editForm.instructorId || '') !== (editingSection.instructorId || '') ||
       (editForm.roomId || '') !== (editingSection.roomId || '') ||
       (editForm.day || '') !== (editingSection.day || '') ||
+      JSON.stringify(editForm.meetingDays || []) !== JSON.stringify(sectionMeetingDays(editingSection)) ||
       (editForm.timeBlock || '') !== (editingSection.timeBlock || '')
     )
     if (changed) {
@@ -1073,17 +1083,18 @@ function WorkspaceApp({ user, onLogout }) {
     const normalize = (value) => String(value || '').trim().toLowerCase()
     const matchesAvailability = (entry, day, timeBlock) => normalize(entry).replace(/\s+/g, ' ') === normalize(`${day} ${timeBlock}`).replace(/\s+/g, ' ')
     const instructorAvailability = (instructor) => instructor.semesterAvailableBlocks ?? instructor.availableBlocks ?? []
+    const meetingDays = editForm.meetingDays ?? [editForm.day]
     const isAsync = editForm.day === 'Asynchronous' || editForm.timeBlock?.toUpperCase() === 'ASYNC'
-    const occupiedByOthers = (other) => other.courseCode?.toLowerCase() !== section.courseCode?.toLowerCase() && other.day === editForm.day && other.timeBlock === editForm.timeBlock
+    const occupiedByOthers = (other, day) => other.courseCode?.toLowerCase() !== section.courseCode?.toLowerCase() && sectionMeetingDays(other).includes(day) && other.timeBlock === editForm.timeBlock
     const qualified = workspace.instructors.map((instructor) => {
       const qualifies = (instructor.qualifiedCourses || []).some((item) => normalize(item) === normalize(section.courseCode))
       const assignments = sections.filter((item) => item.instructorId === instructor.id && item.courseCode?.toLowerCase() !== section.courseCode?.toLowerCase())
-      const available = instructorAvailability(instructor).some((entry) => matchesAvailability(entry, editForm.day, editForm.timeBlock))
-      const conflict = !isAsync && assignments.some(occupiedByOthers)
+      const available = meetingDays.every((day) => instructorAvailability(instructor).some((entry) => matchesAvailability(entry, day, editForm.timeBlock)))
+      const conflict = !isAsync && meetingDays.some((day) => assignments.some((item) => occupiedByOthers(item, day)))
       const overload = instructor.maximumCourseLoad != null && assignments.length >= instructor.maximumCourseLoad
       const preferredCourse = (instructor.preferredCourses || []).some((item) => normalize(item) === normalize(section.courseCode))
       const preferredTimeBlocks = instructor.preferredTimeBlocks || []
-      const preferredTime = preferredTimeBlocks.some((entry) => matchesAvailability(entry, editForm.day, editForm.timeBlock))
+      const preferredTime = meetingDays.every((day) => preferredTimeBlocks.some((entry) => matchesAvailability(entry, day, editForm.timeBlock)))
       return { ...instructor, qualifies, assignments: assignments.length, available, conflict, overload, preferredCourse, preferredTime, preferredTimeBlocks }
     })
     const selectedInstructor = qualified.find((item) => item.id === editForm.instructorId)
@@ -1091,14 +1102,15 @@ function WorkspaceApp({ user, onLogout }) {
     const requiredEquipment = course?.requiredEquipment || []
     const roomSuitable = (room) => (!course || room.capacity >= (course.predictedEnrollment || 0))
       && requiredEquipment.every((equipment) => (room.equipment || []).some((item) => normalize(item) === normalize(equipment)))
-    const roomAvailability = (room) => (room.availableBlocks || []).some((entry) => matchesAvailability(entry, editForm.day, editForm.timeBlock))
-    const roomConflict = (room) => !isAsync && sections.some((item) => item.courseCode?.toLowerCase() !== section.courseCode?.toLowerCase() && item.roomId === room.id && item.day === editForm.day && item.timeBlock === editForm.timeBlock)
+    const roomAvailability = (room) => meetingDays.every((day) => (room.availableBlocks || []).some((entry) => matchesAvailability(entry, day, editForm.timeBlock)))
+    const roomConflict = (room) => !isAsync && meetingDays.some((day) => sections.some((item) => item.courseCode?.toLowerCase() !== section.courseCode?.toLowerCase() && item.roomId === room.id && sectionMeetingDays(item).includes(day) && item.timeBlock === editForm.timeBlock))
     const issues = []
     const warnings = []
+    if (!isAsync && meetingDays.length === 0) issues.push('Choose at least one weekday for this course.')
     if (!editAllowedBlocks.some((block) => block.timeBlock === editForm.timeBlock)) issues.push('Select an approved lecture time block.')
     if (!editForm.instructorId) issues.push('Assign an instructor.')
     else if (selectedInstructor && !selectedInstructor.qualifies) issues.push(`${selectedInstructor.name} is not qualified to teach ${section.courseCode}.`)
-    if (selectedInstructor?.qualifies && !selectedInstructor.available) issues.push(`${selectedInstructor.name} is not available at ${editForm.day} ${editForm.timeBlock}.`)
+    if (selectedInstructor?.qualifies && !selectedInstructor.available) issues.push(`${selectedInstructor.name} is not available on every selected day (${meetingDays.join(', ')}) at ${editForm.timeBlock}.`)
     if (selectedInstructor?.conflict) issues.push(`${selectedInstructor.name} is already teaching another course at this time.`)
     if (selectedInstructor?.overload) issues.push(`${selectedInstructor.name} is at the maximum course load (${selectedInstructor.maximumCourseLoad}).`)
     if (selectedInstructor?.qualifies && selectedInstructor.preferredCourses.length && !selectedInstructor.preferredCourse) warnings.push(`${selectedInstructor.name} does not list ${section.courseCode} as a preferred course.`)
@@ -1106,7 +1118,7 @@ function WorkspaceApp({ user, onLogout }) {
     if (!isAsync) {
       if (!editForm.roomId) issues.push('Assign a room for this in-person course.')
       if (selectedRoom && !roomSuitable(selectedRoom)) issues.push(`${selectedRoom.roomNumber} does not meet the course capacity, room type, or equipment requirements.`)
-      if (selectedRoom && !roomAvailability(selectedRoom)) issues.push(`${selectedRoom.roomNumber} is not available at ${editForm.day} ${editForm.timeBlock}.`)
+      if (selectedRoom && !roomAvailability(selectedRoom)) issues.push(`${selectedRoom.roomNumber} is not available on every selected day (${meetingDays.join(', ')}) at ${editForm.timeBlock}.`)
       if (selectedRoom && roomConflict(selectedRoom)) issues.push(`${selectedRoom.roomNumber} is already assigned to another course at this time.`)
     }
     const recommendations = []
@@ -1150,7 +1162,7 @@ function WorkspaceApp({ user, onLogout }) {
     const courseMatches = !scheduleFilters.courseCode || `${section.courseCode || ''}`.toLowerCase().includes(scheduleFilters.courseCode.toLowerCase())
     const instructorMatches = !scheduleFilters.instructorId || (scheduleFilters.instructorId === '__unassigned__' ? !section.instructorId : section.instructorId === scheduleFilters.instructorId)
     const roomMatches = !scheduleFilters.roomId || (scheduleFilters.roomId === '__unassigned__' ? !section.roomId : section.roomId === scheduleFilters.roomId)
-    const dayMatches = !scheduleFilters.day || section.day === scheduleFilters.day
+    const dayMatches = !scheduleFilters.day || sectionMeetingDays(section).includes(scheduleFilters.day)
     const timeMatches = !scheduleFilters.timeBlock || (scheduleFilters.timeBlock === '__unassigned__' ? !section.timeBlock : section.timeBlock === scheduleFilters.timeBlock)
     const hasConflict = conflictCourseCodes.has((section.courseCode || '').toLowerCase())
     const statusMatches = !scheduleFilters.status || (scheduleFilters.status === 'conflict' ? hasConflict : !hasConflict)
@@ -1170,9 +1182,9 @@ function WorkspaceApp({ user, onLogout }) {
     const sections = filteredScheduleSections
     const availableRoomSlots = workspace.rooms.reduce((total, room) => total + new Set(room.availableBlocks || []).size, 0)
     const occupiedRoomSlots = new Set(sections
-      .filter((section) => section.roomId && section.day && section.timeBlock)
-      .map((section) => `${section.roomId}|${section.day}|${section.timeBlock}`)).size
-    const coursesPerDay = [...days, 'Asynchronous'].map((day) => ({ day, count: sections.filter((section) => section.day === day).length }))
+      .filter((section) => section.roomId && sectionMeetingDays(section).length && section.timeBlock)
+      .flatMap((section) => sectionMeetingDays(section).map((day) => `${section.roomId}|${day}|${section.timeBlock}`))).size
+    const coursesPerDay = [...days, 'Asynchronous'].map((day) => ({ day, count: sections.filter((section) => sectionMeetingDays(section).includes(day)).length }))
     const periods = [...new Set(sections.map((section) => section.timeBlock).filter(Boolean))]
       .map((timeBlock) => ({ timeBlock, count: sections.filter((section) => section.timeBlock === timeBlock).length }))
       .sort((left, right) => right.count - left.count || left.timeBlock.localeCompare(right.timeBlock))
@@ -1306,7 +1318,7 @@ function WorkspaceApp({ user, onLogout }) {
         section.courseCode,
         section.instructorName || 'Unassigned',
         section.roomNumber || 'Unassigned',
-        section.day || 'Unassigned',
+        sectionMeetingDays(section).join('/') || 'Unassigned',
         section.timeBlock || 'Unassigned',
         sectionConflicts.map((item) => typeof item === 'string' ? item : item.message || item.category).join(' | ') || 'No conflicts',
       ])
@@ -1405,6 +1417,7 @@ function WorkspaceApp({ user, onLogout }) {
       instructorId: suggestedAssignment.instructorId ?? section.instructorId ?? "",
       roomId: suggestedAssignment.roomId ?? section.roomId ?? "",
       day: suggestedAssignment.day ?? section.day ?? "Monday",
+      meetingDays: suggestedAssignment.meetingDays ?? (suggestedAssignment.day ? [suggestedAssignment.day] : (sectionMeetingDays(section).length ? sectionMeetingDays(section) : ['Monday'])),
       timeBlock: suggestedAssignment.timeBlock ?? section.timeBlock ?? editAllowedBlocks[0]?.timeBlock ?? "",
     });
   }
@@ -1440,6 +1453,7 @@ function WorkspaceApp({ user, onLogout }) {
             instructorId: editForm.instructorId || '',
             roomId: editForm.roomId || '',
             day: editForm.day,
+            meetingDays: editForm.day === 'Asynchronous' ? ['Asynchronous'] : editForm.meetingDays,
             timeBlock: editForm.timeBlock,
             sectionNumber: editingSection.sectionNumber ?? 1,
           }),
@@ -1573,25 +1587,31 @@ function WorkspaceApp({ user, onLogout }) {
             </select>
           </label>
 
-          <label>
-            Day
-            <select
-              value={editForm.day}
-              onChange={(event) => {
-                const day = event.target.value
+          <fieldset className="meeting-pattern-fieldset">
+            <legend>Meeting pattern</legend>
+            <div className="meeting-pattern-options">
+              {MEETING_PATTERNS.map((pattern) => <button type="button" key={pattern.label}
+                className={`meeting-pattern-option${pattern.days && JSON.stringify(editForm.meetingDays) === JSON.stringify(pattern.days) ? ' is-selected' : ''}`}
+                onClick={() => {
+                  const meetingDays = pattern.label === 'Once a week' ? [editForm.meetingDays?.[0] || 'Monday'] : pattern.days || editForm.meetingDays
+                  setEditForm({ ...editForm, day: meetingDays[0] || 'Monday', meetingDays })
+                }}>{pattern.label}</button>)}
+            </div>
+            <div className="meeting-day-options">
+              {days.map((day) => <label key={day}><input type="checkbox" checked={editForm.meetingDays?.includes(day) || false}
+                onChange={(event) => {
+                  const selectedDays = event.target.checked ? [...(editForm.meetingDays || []), day] : (editForm.meetingDays || []).filter((item) => item !== day)
+                  const meetingDays = days.filter((item) => selectedDays.includes(item))
+                  setEditForm({ ...editForm, day: meetingDays[0] || day, meetingDays })
+                }} />{day.slice(0, 3)}</label>)}
+              {editAllowedBlocks.some((block) => block.category === 'Asynchronous') && <label><input type="checkbox" checked={editForm.day === 'Asynchronous'} onChange={(event) => {
                 const asyncBlock = editAllowedBlocks.find((block) => block.category === 'Asynchronous')
                 const physicalBlock = editAllowedBlocks.find((block) => block.category !== 'Asynchronous')
-                setEditForm({ ...editForm, day, timeBlock: day === 'Asynchronous' ? (asyncBlock?.timeBlock || editForm.timeBlock) : editForm.timeBlock === asyncBlock?.timeBlock ? (physicalBlock?.timeBlock || '') : editForm.timeBlock, roomId: day === 'Asynchronous' ? '' : editForm.roomId })
-              }}
-            >
-              {days.map((day) => (
-                <option value={day} key={day}>
-                  {day}
-                </option>
-              ))}
-              {editAllowedBlocks.some((block) => block.category === 'Asynchronous') && <option value="Asynchronous">Asynchronous</option>}
-            </select>
-          </label>
+                setEditForm({ ...editForm, day: event.target.checked ? 'Asynchronous' : 'Monday', meetingDays: event.target.checked ? ['Asynchronous'] : ['Monday'], timeBlock: event.target.checked ? asyncBlock?.timeBlock : physicalBlock?.timeBlock, roomId: event.target.checked ? '' : editForm.roomId })
+              }} />Async</label>}
+            </div>
+            <small>{editForm.meetingDays?.join(' + ') || 'Choose at least one day'} · repeats each week</small>
+          </fieldset>
 
           <label>
             Time block
@@ -1601,7 +1621,8 @@ function WorkspaceApp({ user, onLogout }) {
                 const timeBlock = event.target.value
                 const selectedBlock = editAllowedBlocks.find((block) => block.timeBlock === timeBlock)
                 const isAsync = selectedBlock?.category === 'Asynchronous'
-                setEditForm({ ...editForm, timeBlock, day: isAsync ? 'Asynchronous' : editForm.day === 'Asynchronous' ? 'Monday' : editForm.day, roomId: isAsync ? '' : editForm.roomId })
+                const day = isAsync ? 'Asynchronous' : editForm.day === 'Asynchronous' ? 'Monday' : editForm.day
+                setEditForm({ ...editForm, timeBlock, day, meetingDays: isAsync ? ['Asynchronous'] : editForm.day === 'Asynchronous' ? ['Monday'] : editForm.meetingDays, roomId: isAsync ? '' : editForm.roomId })
               }}
             >
               {editingSection.timeBlock && !editAllowedBlocks.some((block) => block.timeBlock === editingSection.timeBlock) && (
@@ -1635,8 +1656,9 @@ function WorkspaceApp({ user, onLogout }) {
               <h3>Rooms for this course</h3>
               {workspace.rooms.length ? workspace.rooms.map((room) => {
                 const suitable = editDecision.course && room.capacity >= (editDecision.course.predictedEnrollment || 0) && (editDecision.course.requiredEquipment || []).every((equipment) => (room.equipment || []).some((value) => value.toLowerCase() === equipment.toLowerCase()))
-                const available = editForm.day === 'Asynchronous' || (room.availableBlocks || []).some((entry) => String(entry).toLowerCase().replace(/\s+/g, ' ') === `${editForm.day} ${editForm.timeBlock}`.toLowerCase().replace(/\s+/g, ' '))
-                const busy = draft?.sections?.some((item) => item.courseCode?.toLowerCase() !== editingSection.courseCode?.toLowerCase() && item.roomId === room.id && item.day === editForm.day && item.timeBlock === editForm.timeBlock)
+                const selectedDays = editForm.meetingDays?.length ? editForm.meetingDays : [editForm.day]
+                const available = editForm.day === 'Asynchronous' || selectedDays.every((day) => (room.availableBlocks || []).some((entry) => String(entry).toLowerCase().replace(/\s+/g, ' ') === `${day} ${editForm.timeBlock}`.toLowerCase().replace(/\s+/g, ' ')))
+                const busy = draft?.sections?.some((item) => item.courseCode?.toLowerCase() !== editingSection.courseCode?.toLowerCase() && item.roomId === room.id && selectedDays.some((day) => sectionMeetingDays(item).includes(day)) && item.timeBlock === editForm.timeBlock)
                 return <article className="edit-decision-row room" key={room.id}><strong>{room.roomNumber} · {room.roomType || 'Room'} · {room.capacity} seats</strong><span>Equipment: {(room.equipment || []).join(', ') || 'None listed'}</span><span>{suitable ? 'Suitable' : 'Does not meet course requirements'} · {available ? 'Available' : 'Unavailable'}{busy ? ' · Already assigned' : ''}</span></article>
               }) : <p className="edit-decision-empty">No rooms are recorded.</p>}
             </div>
@@ -1648,7 +1670,7 @@ function WorkspaceApp({ user, onLogout }) {
           </div>
           <div className="edit-recommendations">
             <h3>Suggested valid assignments</h3>
-            {editDecision.recommendations.length ? editDecision.recommendations.map((recommendation) => <button type="button" className="edit-recommendation" key={`${recommendation.instructorId}-${recommendation.roomId}-${recommendation.day}-${recommendation.timeBlock}`} onClick={() => setEditForm({ instructorId: recommendation.instructorId, roomId: recommendation.roomId, day: recommendation.day, timeBlock: recommendation.timeBlock })}>
+            {editDecision.recommendations.length ? editDecision.recommendations.map((recommendation) => <button type="button" className="edit-recommendation" key={`${recommendation.instructorId}-${recommendation.roomId}-${recommendation.day}-${recommendation.timeBlock}`} onClick={() => setEditForm({ instructorId: recommendation.instructorId, roomId: recommendation.roomId, day: recommendation.day, meetingDays: [recommendation.day], timeBlock: recommendation.timeBlock })}>
               <strong>{recommendation.instructor.name} · {recommendation.room?.roomNumber || 'Online'}</strong><span>{recommendation.day} · {formatScheduleTimeBlock(recommendation.timeBlock, workspace.scheduleBlocks)}</span><small>{recommendation.instructor.preferredCourse ? 'Prefers this course · ' : ''}{recommendation.instructor.preferredTimeBlocks.some((entry) => entry.toLowerCase() === `${recommendation.day} ${recommendation.timeBlock}`.toLowerCase()) ? 'Prefers this time · ' : ''}Qualified, available, and conflict-free</small>
             </button>) : <p className="edit-decision-empty">No fully valid assignment was found. Try another approved time block or review availability and room requirements.</p>}
           </div>
@@ -2291,7 +2313,7 @@ function WorkspaceApp({ user, onLogout }) {
                   <span><strong>{scheduledCount}</strong> assignments</span>
                   <span><strong>{assignedCount}</strong> fully assigned</span>
                   <span className={`validation-pill ${validationStatus}`} role="status" aria-live="polite">{validationLoading ? <><span className="inline-spinner" aria-hidden="true" />Validating…</> : validationStatus === 'valid' ? '✓ Validated' : validationStatus === 'issues' ? '⚠ Needs review' : '○ Not validated'}</span>
-                  <small>Select a card to edit instructor, room, day, or time.</small>
+                  <small>Select a card to edit instructor, room, meeting pattern, or time.</small>
                 </div>
                 <details className="schedule-utilization collapsible-schedule-section">
                   <summary className="utilization-header">
@@ -2355,18 +2377,18 @@ function WorkspaceApp({ user, onLogout }) {
                 <div className="calendar">
                   {scheduleDays.map((day) => (
                     <div className="day" key={day}>
-                      <h3><span>{day}</span><span className="day-count">{filteredScheduleSections.filter((section) => section.day === day).length}</span></h3>
-                      {filteredScheduleSections.filter((section) => section.day === day)
+                      <h3><span>{day}</span><span className="day-count">{filteredScheduleSections.filter((section) => sectionMeetingDays(section).includes(day)).length}</span></h3>
+                      {filteredScheduleSections.filter((section) => sectionMeetingDays(section).includes(day))
                         .map((s, i) => (
                           <button className="course" key={`${s.courseCode}-${i}`} onClick={() => startEdit(s)} aria-label={`Edit ${s.courseCode} assignment`}>
-                            <span className="course-topline"><b>{s.courseCode}</b><span className="course-kind">Lecture</span></span>
+                            <span className="course-topline"><b>{s.courseCode}</b><span className="course-kind">{s.timeBlock === 'ASYNC' ? 'Async' : sectionMeetingDays(s).length > 1 ? sectionMeetingDays(s).map((meetingDay) => meetingDay.slice(0, 2)).join('/') : 'Lecture'}</span></span>
                             <strong className="course-time">{formatScheduleTimeBlock(s.timeBlock, workspace.scheduleBlocks)}</strong>
                             <span className="course-meta">⌖ {s.timeBlock === 'ASYNC' ? 'Online / asynchronous' : s.roomNumber || "Room unassigned"}</span>
                             <span className="course-meta">◉ {s.instructorName || "Instructor unassigned"}</span>
                             <span className="course-hint">Click to edit <span aria-hidden="true">↗</span></span>
                           </button>
                         ))}
-                      {!filteredScheduleSections.some((section) => section.day === day) && <p className="day-empty">{hasScheduleFilters ? 'No matching courses' : 'No assignments'}</p>}
+                      {!filteredScheduleSections.some((section) => sectionMeetingDays(section).includes(day)) && <p className="day-empty">{hasScheduleFilters ? 'No matching courses' : 'No assignments'}</p>}
                     </div>
                   ))}
                 </div>
@@ -2448,7 +2470,7 @@ function WorkspaceApp({ user, onLogout }) {
                 <h2>Course schedule</h2>
                 <table>
                   <thead><tr><th scope="col">Course</th><th scope="col">Instructor</th><th scope="col">Room</th><th scope="col">Day</th><th scope="col">Time</th></tr></thead>
-                  <tbody>{(draft.sections || []).map((section, index) => <tr key={`${section.courseCode}-${section.sectionNumber || index + 1}`}><td>{section.courseCode || '—'}{section.sectionNumber > 1 || (draft.sections || []).filter(item => item.courseOfferingId === section.courseOfferingId).length > 1 ? ` · Section ${section.sectionNumber || index + 1}` : ''}</td><td>{section.instructorName || 'Unassigned'}</td><td>{section.roomNumber || 'Unassigned'}</td><td>{section.day || 'Unassigned'}</td><td>{section.timeBlock || 'Unassigned'}</td></tr>)}</tbody>
+                  <tbody>{(draft.sections || []).map((section, index) => <tr key={`${section.courseCode}-${section.sectionNumber || index + 1}`}><td>{section.courseCode || '—'}{section.sectionNumber > 1 || (draft.sections || []).filter(item => item.courseOfferingId === section.courseOfferingId).length > 1 ? ` · Section ${section.sectionNumber || index + 1}` : ''}</td><td>{section.instructorName || 'Unassigned'}</td><td>{section.roomNumber || 'Unassigned'}</td><td>{sectionMeetingDays(section).join('/') || 'Unassigned'}</td><td>{section.timeBlock || 'Unassigned'}</td></tr>)}</tbody>
                 </table>
               </section>
             </section>
@@ -2504,7 +2526,7 @@ function WorkspaceApp({ user, onLogout }) {
                               <div className="conflict-assignment" key={`${section.courseCode}-${sectionIndex}`}>
                                 <div className="assignment-details">
                                   <strong>{section.courseCode} <small>Current assignment</small></strong>
-                                  <span><b>Day / time</b>{section.day || 'Unassigned'} · {formatScheduleTimeBlock(section.timeBlock, workspace.scheduleBlocks)}</span>
+                                  <span><b>Day / time</b>{sectionMeetingDays(section).join(' / ') || 'Unassigned'} · {formatScheduleTimeBlock(section.timeBlock, workspace.scheduleBlocks)}</span>
                                   <span><b>Room</b>{section.roomNumber || 'Unassigned'}</span>
                                   <span><b>Instructor</b>{section.instructorName || 'Unassigned'}</span>
                                 </div>
@@ -2768,7 +2790,7 @@ function WorkspaceApp({ user, onLogout }) {
                   {(() => {
                     const courseId = String(courseDetails.id || courseDetails._id || '')
                     const assignments = (draft?.sections || []).filter((section) => String(section.courseOfferingId || '') === courseId || String(section.courseCode || '').toLowerCase() === String(courseDetails.courseCode || '').toLowerCase())
-                    return assignments.length ? <ul className="course-details-list">{assignments.map((section, index) => <li key={`${section.courseOfferingId || courseId}-${index}`}>{[section.day, section.timeBlock, section.instructorName, section.roomNumber].filter(Boolean).join(' · ') || 'Assignment details unavailable'}</li>)}</ul> : <p className="course-details-muted">No scheduling assignments in the current draft.</p>
+                    return assignments.length ? <ul className="course-details-list">{assignments.map((section, index) => <li key={`${section.courseOfferingId || courseId}-${index}`}>{[sectionMeetingDays(section).join('/'), section.timeBlock, section.instructorName, section.roomNumber].filter(Boolean).join(' · ') || 'Assignment details unavailable'}</li>)}</ul> : <p className="course-details-muted">No scheduling assignments in the current draft.</p>
                   })()}
                 </section>
               </div>

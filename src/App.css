@@ -864,6 +864,13 @@ footer span {
   gap: 18px;
   padding: 26px 30px;
 }
+.meeting-pattern-fieldset { grid-column: 1 / -1; display: grid; gap: 12px; min-width: 0; margin: 0; padding: 14px 16px; border: 1px solid #d7e5e8; border-radius: 12px; background: #f7fbfb; color: #35566f; }
+.meeting-pattern-fieldset legend { padding: 0 5px; font-size: 13px; font-weight: 700; }
+.meeting-pattern-options, .meeting-day-options { display: flex; flex-wrap: wrap; gap: 8px; }
+.meeting-pattern-option { padding: 7px 12px; border: 1px solid #cadde2; border-radius: 999px; background: #fff; color: #35566f; font: inherit; font-size: 12px; cursor: pointer; }
+.meeting-pattern-option:hover, .meeting-pattern-option.is-selected { border-color: #4e207a; background: #f1eafa; color: #4e207a; }
+.meeting-day-options label { display: inline-flex; align-items: center; gap: 6px; padding: 6px 9px; border: 1px solid #dce7ea; border-radius: 8px; background: #fff; font-size: 12px; cursor: pointer; }
+.meeting-pattern-fieldset small { color: #627b89; font-size: 11px; }
 
 .edit-fields label {
   display: flex;
