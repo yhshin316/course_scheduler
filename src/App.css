@@ -1711,8 +1711,12 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--ualbany-purple
 .edit-fields { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .meeting-pattern-fieldset { order: 0; }
 .assignment-time-field { order: 1; }
-.assignment-instructor-field { order: 2; }
-.assignment-room-field { order: 3; }
+.assignment-duration-field { order: 2; }
+.assignment-duration-field small { color: #687d8b; font-size: 10px; font-weight: 500; line-height: 1.35; }
+.assignment-instructor-field { order: 3; }
+.assignment-room-field { order: 4; }
+.schedule-grid-course-continuation { min-height: 38px; border-style: dashed; opacity: .8; }
+.schedule-grid-course-duration { color: var(--course-card-muted, #627987); font-size: 8px; font-weight: 700; }
 .edit-recommendations > summary { padding: 2px 0; }
 @media (max-width: 600px) {
   .edit-fields { grid-template-columns: minmax(0, 1fr); }
