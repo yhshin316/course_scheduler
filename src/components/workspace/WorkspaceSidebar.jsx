@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 
 const NAVIGATION_ITEMS = [
   { view: 'schedule', icon: '▤', label: 'Build Schedule' },
@@ -29,16 +29,13 @@ export default function WorkspaceSidebar({
 }) {
   const [isDataMenuOpen, setIsDataMenuOpen] = useState(view === 'planning')
 
-  useEffect(() => {
-    setIsDataMenuOpen(view === 'planning')
-  }, [view])
-
   function handleNavigation(item) {
     if (item.view === 'saved') {
       onOpenSavedDrafts()
       return
     }
 
+    setIsDataMenuOpen(false)
     onNavigate(item.view)
   }
 

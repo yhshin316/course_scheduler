@@ -13,6 +13,7 @@ import { clearSession, getSessionToken, getSessionUser, logout } from './service
 import "./App.css";
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || "http://localhost:8080";
+const DEFAULT_SEMESTER_YEAR = new Date().getFullYear() + 1;
 const SCHEDULE_DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"];
 const DAY_ABBREVIATIONS = { Monday: 'M', Tuesday: 'Tu', Wednesday: 'W', Thursday: 'Th', Friday: 'F' };
 const COURSE_COLOR_TONES = ['course-color-sky', 'course-color-lavender', 'course-color-peach', 'course-color-butter', 'course-color-rose', 'course-color-aqua', 'course-color-sage', 'course-color-blue', 'course-color-plum', 'course-color-citrus', 'course-color-coral', 'course-color-periwinkle'];
@@ -199,7 +200,7 @@ function compareDraftAssignments(draftA, draftB) {
 function WorkspaceApp({ user, onLogout }) {
   const [semester, setSemester] = useState("Fall 2026");
   const [semesters, setSemesters] = useState([]);
-  const [semesterForm, setSemesterForm] = useState({ term: 'Spring', year: new Date().getFullYear() + 1, startDate: '', endDate: '', copyFromSemester: '', copyCourseOfferings: true, copyInstructorAvailability: false, copyRoomAvailability: false, copyUniversityBlocks: true, copyConstraints: true });
+  const [semesterForm, setSemesterForm] = useState({ term: 'Spring', year: DEFAULT_SEMESTER_YEAR, startDate: '', endDate: '', copyFromSemester: '', copyCourseOfferings: true, copyInstructorAvailability: false, copyRoomAvailability: false, copyUniversityBlocks: true, copyConstraints: true });
   const [semesterDeleteConfirmation, setSemesterDeleteConfirmation] = useState('');
   const [semesterDraftCount, setSemesterDraftCount] = useState(null);
   const [selectedOfferingIds, setSelectedOfferingIds] = useState([]);
@@ -230,7 +231,6 @@ function WorkspaceApp({ user, onLogout }) {
   const [roomSearch, setRoomSearch] = useState("");
   const [constraintSearch, setConstraintSearch] = useState("");
   const [savedDraftSearch, setSavedDraftSearch] = useState("");
-  const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(false);
   const [scheduleBlockDraft, setScheduleBlockDraft] = useState([]);
   const [savingScheduleBlocks, setSavingScheduleBlocks] = useState(false);
@@ -320,34 +320,52 @@ function WorkspaceApp({ user, onLogout }) {
     return () => window.removeEventListener('keydown', closeMenuOnEscape)
   }, [mobileNavOpen])
 
-  async function loadWorkspace() {
-    setWorkspaceLoading(true);
+  const loadWorkspace = useCallback(async ({ showLoading = true } = {}) => {
+    if (showLoading) setWorkspaceLoading(true);
     try {
       // The workspace endpoint includes enabled constraints for planning. Fetch
       // the full list separately so users can also see and re-enable disabled rules.
-      const [nextWorkspace, constraints] = await Promise.all([
+      const [loadedWorkspace, constraints] = await Promise.all([
         request(`/api/planning/workspace/${encodeURIComponent(semester)}`),
         request(`/api/constraints?semester=${encodeURIComponent(semester)}`),
       ])
-      setWorkspace({ ...nextWorkspace, constraints })
+      const nextWorkspace = { ...loadedWorkspace, constraints }
+      setWorkspace(nextWorkspace)
+      setScheduleBlockDraft(nextWorkspace.scheduleBlocks || [])
+      setInstructorAvailabilityDraft((current) => Object.fromEntries(nextWorkspace.instructors.map((item) => {
+        const id = item.id || item._id
+        return [id, current[id] ?? item.semesterAvailableBlocks ?? item.availableBlocks ?? []]
+      }).filter(([id]) => id)))
+      setInstructorSettingsDraft((current) => Object.fromEntries(nextWorkspace.instructors.map((item) => {
+        const id = item.id || item._id
+        return [id, current[id] ?? {
+          maximumCourseLoad: item.semesterMaximumCourseLoad ?? item.maximumCourseLoad ?? 2,
+          preferredCourses: (item.semesterPreferredCourses ?? item.preferredCourses ?? []).join(', '),
+          preferredDays: item.semesterPreferredDays ?? [],
+          preferredTimeBlocks: item.semesterPreferredTimeBlocks ?? [],
+        }]
+      }).filter(([id]) => id)))
+      setRoomAvailabilityDraft(Object.fromEntries(nextWorkspace.rooms.map((room) => [
+        room.id || room._id,
+        room.availableBlocks ?? [],
+      ]).filter(([id]) => id)))
       setConnected(true);
-      setMessage(`Planning data loaded for ${semester}.`);
     } catch (error) {
       setConnected(false);
-      setMessage(`Backend connection failed: ${error.message}`);
+      toast.error(`Could not load planning data: ${error.message}`)
     } finally {
       setWorkspaceLoading(false);
     }
-  }
+  }, [semester]);
 
-  async function loadSemesters() {
+  const loadSemesters = useCallback(async () => {
     try {
       const records = await request('/api/planning/semesters')
       setSemesters(records || [])
     } catch (error) {
       toast.error(`Could not load semesters: ${error.message}`)
     }
-  }
+  }, []);
 
   function changeSemester(nextSemester) {
     const name = nextSemester.trim()
@@ -356,7 +374,13 @@ function WorkspaceApp({ user, onLogout }) {
     setSemesterDeleteConfirmation('')
     setSemesterDraftCount(null)
     setSelectedOfferingIds([])
+    setOfferingPage(1)
+    setWorkspaceLoading(true)
     setWorkspace({ offerings: [], instructors: [], rooms: [], constraints: [], scheduleBlocks: [] })
+    setScheduleBlockDraft([])
+    setInstructorAvailabilityDraft({})
+    setInstructorSettingsDraft({})
+    setRoomAvailabilityDraft({})
     setDraft(null)
     setSavedDraftId(null)
     setConflicts([])
@@ -367,7 +391,6 @@ function WorkspaceApp({ user, onLogout }) {
     setImportSummary(null)
     setImportFiles([])
     setSemester(name)
-    setMessage(`Loading planning data for ${name}…`)
   }
 
   async function createSemester(event) {
@@ -678,46 +701,6 @@ function WorkspaceApp({ user, onLogout }) {
     }
   }
 
-  function downloadImportCsvTemplate(kind) {
-    const templates = {
-      Courses: {
-        headers: ['Semester', 'CourseCode', 'CourseTitle', 'Credits', 'HistoricalEnrollment', 'PredictedEnrollment', 'NumberOfSections', 'RequiredEquipment', 'CrossListedWith', 'CoLocationGroup', 'InstructorEmail', 'RoomNumber'],
-        row: [semester, 'CSI 501', 'Algorithms', '3', '40', '42', '1', 'Projector', '', '', '', ''],
-      },
-      Instructors: {
-        headers: ['InstructorEmail', 'InstructorName', 'AcademicRank', 'QualifiedCourses', 'PreferredCourses', 'PreferredTimeBlocks', 'MaximumCourseLoad', 'PrefersBackToBack'],
-        row: ['jordan.lee@albany.edu', 'Dr. Jordan Lee', 'Assistant Professor', 'CSI 501; CSI 502', 'CSI 501', 'Monday 15:00-16:20', '3', 'false'],
-      },
-      Rooms: {
-        headers: ['RoomNumber', 'Building', 'Capacity', 'RoomType', 'Equipment'],
-        row: ['D-101', 'Draper', '48', 'Lecture', 'Projector; Whiteboard'],
-      },
-      InstructorAvailability: {
-        headers: ['InstructorEmail', 'Semester', 'Day', 'TimeBlock'],
-        row: ['jordan.lee@albany.edu', semester, 'Monday', '15:00-16:20'],
-      },
-      RoomAvailability: {
-        headers: ['RoomNumber', 'Day', 'TimeBlock'],
-        row: ['D-101', 'Monday', '15:00-16:20'],
-      },
-      Constraints: {
-        headers: ['ConstraintName', 'Description', 'Type', 'Priority', 'Enabled', 'Source'],
-        row: ['No instructor overlap', 'An instructor cannot teach two courses at once.', 'Required', '1', 'true', 'Department rule'],
-      },
-    }
-    const template = templates[kind]
-    const quote = (value) => `"${String(value).replaceAll('"', '""')}"`
-    const content = [template.headers, template.row].map((row) => row.map(quote).join(',')).join('\r\n')
-    const url = URL.createObjectURL(new Blob([content], { type: 'text/csv;charset=utf-8' }))
-    const link = document.createElement('a')
-    link.href = url
-    link.download = `${kind.replace(/([a-z])([A-Z])/g, '$1-$2').toLowerCase()}-template.csv`
-    document.body.appendChild(link)
-    link.click()
-    link.remove()
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
-  }
-
   async function toggleConstraint(item) {
     const id = item.id || item._id
     if (!id) {
@@ -743,40 +726,15 @@ function WorkspaceApp({ user, onLogout }) {
     }
   }
   useEffect(() => {
-    loadWorkspace();
-  }, [semester]);
-
-  useEffect(() => { loadSemesters() }, []);
-
+    let isCurrent = true
+    void Promise.resolve().then(() => isCurrent && loadWorkspace({ showLoading: false }))
+    return () => { isCurrent = false }
+  }, [loadWorkspace]);
   useEffect(() => {
-    if (Array.isArray(workspace.scheduleBlocks)) setScheduleBlockDraft(workspace.scheduleBlocks)
-  }, [workspace.scheduleBlocks]);
-
-  useEffect(() => {
-    setInstructorAvailabilityDraft((current) => Object.fromEntries(workspace.instructors.map((item) => {
-      const id = item.id || item._id
-      return [id, current[id] ?? item.semesterAvailableBlocks ?? item.availableBlocks ?? []]
-    }).filter(([id]) => id)))
-  }, [workspace.instructors]);
-
-  useEffect(() => {
-    setInstructorSettingsDraft((current) => Object.fromEntries(workspace.instructors.map((item) => {
-      const id = item.id || item._id
-      return [id, current[id] ?? { maximumCourseLoad: item.semesterMaximumCourseLoad ?? item.maximumCourseLoad ?? 2, preferredCourses: (item.semesterPreferredCourses ?? item.preferredCourses ?? []).join(', '), preferredDays: item.semesterPreferredDays ?? [], preferredTimeBlocks: item.semesterPreferredTimeBlocks ?? [] }]
-    }).filter(([id]) => id)))
-  }, [workspace.instructors]);
-
-  useEffect(() => {
-    setInstructorAvailabilityDraft({})
-    setInstructorSettingsDraft({})
-  }, [semester])
-
-  useEffect(() => {
-    setRoomAvailabilityDraft(Object.fromEntries(workspace.rooms.map((room) => [
-      room.id || room._id,
-      room.availableBlocks ?? [],
-    ]).filter(([id]) => id)))
-  }, [workspace.rooms]);
+    let isCurrent = true
+    void Promise.resolve().then(() => isCurrent && loadSemesters())
+    return () => { isCurrent = false }
+  }, [loadSemesters]);
 
   useEffect(() => {
     if (!draft || savedDraftId) return undefined
@@ -869,7 +827,7 @@ function WorkspaceApp({ user, onLogout }) {
     }
   }, [courseDetails])
 
-  async function loadDrafts(force = false) {
+  const loadDrafts = useCallback(async (force = false) => {
     if (draftsRequestRef.current || (draftsLoaded && !force)) return
     draftsRequestRef.current = true
     setDraftsLoading(true)
@@ -877,22 +835,24 @@ function WorkspaceApp({ user, onLogout }) {
       setSavedDrafts(await request("/api/schedules/drafts"));
       setDraftsLoaded(true)
     } catch (error) {
-      setMessage(`Could not load saved drafts: ${error.message}`);
+      toast.error(`Could not load saved drafts: ${error.message}`)
     } finally {
       setDraftsLoading(false)
       draftsRequestRef.current = false
     }
-  }
+  }, [draftsLoaded])
 
   useEffect(() => {
-    if (view === 'saved') loadDrafts()
+    let isCurrent = true
+    if (view === 'saved') void Promise.resolve().then(() => isCurrent && loadDrafts())
     if (view !== 'print') {
       const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
       window.scrollTo({ top: 0, behavior: reduceMotion ? 'instant' : 'smooth' })
     }
-  }, [view])
+    return () => { isCurrent = false }
+  }, [view, loadDrafts])
 
-  function closeEditModal() {
+  const closeEditModal = useCallback(() => {
     if (loading) return
     const changed = editingSection && (
       (editForm.instructorId || '') !== (editingSection.instructorId || '') ||
@@ -907,8 +867,11 @@ function WorkspaceApp({ user, onLogout }) {
       return
     }
     setEditingSection(null)
-  }
-  closeEditModalRef.current = closeEditModal
+  }, [loading, editingSection, editForm])
+
+  useEffect(() => {
+    closeEditModalRef.current = closeEditModal
+  }, [closeEditModal])
 
   async function saveDraft() {
     if (!draft) {
@@ -952,19 +915,19 @@ function WorkspaceApp({ user, onLogout }) {
       setConflicts([])
       setScheduleFilters({ courseCode: '', instructorId: '', roomId: '', day: '', timeBlock: '', status: '' })
       navigateToView("schedule");
-      setMessage("Saved draft opened.");
+      toast.success('Saved draft opened.')
       try {
         setValidationLoading(true)
         const validation = await request('/api/schedules/validate', { method: 'POST', body: JSON.stringify({ draft: openedDraft }) })
         setConflicts(validation.errors || [])
         setValidationStatus(validation.isValid ? 'valid' : 'issues')
       } catch {
-        setMessage('Draft opened, but validation could not be loaded.')
+        toast.error('Draft opened, but validation could not be loaded.')
       } finally {
         setValidationLoading(false)
       }
     } catch (error) {
-      setMessage(`Could not open draft: ${error.message}`);
+      toast.error(`Could not open draft: ${error.message}`)
     }
   }
 
@@ -1144,9 +1107,10 @@ function WorkspaceApp({ user, onLogout }) {
     })
   }, [offerings, offeringSort])
   const offeringPageCount = Math.ceil(sortedOfferings.length / offeringPageSize)
-  const pagedOfferings = sortedOfferings.slice((offeringPage - 1) * offeringPageSize, offeringPage * offeringPageSize)
-  const offeringRangeStart = sortedOfferings.length ? (offeringPage - 1) * offeringPageSize + 1 : 0
-  const offeringRangeEnd = Math.min(offeringPage * offeringPageSize, sortedOfferings.length)
+  const currentOfferingPage = Math.min(offeringPage, Math.max(offeringPageCount, 1))
+  const pagedOfferings = sortedOfferings.slice((currentOfferingPage - 1) * offeringPageSize, currentOfferingPage * offeringPageSize)
+  const offeringRangeStart = sortedOfferings.length ? (currentOfferingPage - 1) * offeringPageSize + 1 : 0
+  const offeringRangeEnd = Math.min(currentOfferingPage * offeringPageSize, sortedOfferings.length)
   function sortOfferingsBy(key) {
     setOfferingSort((current) => current.key === key
       ? { key, direction: current.direction === 'asc' ? 'desc' : 'asc' }
@@ -1169,11 +1133,6 @@ function WorkspaceApp({ user, onLogout }) {
   function selectAllOfferings() {
     setSelectedOfferingIds(allOfferingIds)
   }
-  useEffect(() => setOfferingPage(1), [semester, search, offeringPageSize])
-  useEffect(() => {
-    if (offeringPageCount && offeringPage > offeringPageCount) setOfferingPage(offeringPageCount)
-    else if (!offeringPageCount && offeringPage !== 1) setOfferingPage(1)
-  }, [offeringPage, offeringPageCount])
   const filteredInstructors = useMemo(() => workspace.instructors.filter((item) => {
     const qualified = Array.isArray(item.qualifiedCourses) ? item.qualifiedCourses.join(' ') : (item.qualifiedCourses || '')
     const preferred = Array.isArray(item.preferredCourses) ? item.preferredCourses.join(' ') : (item.preferredCourses || '')
@@ -1408,7 +1367,7 @@ function WorkspaceApp({ user, onLogout }) {
         setConflicts(validation.errors || [])
         setValidationStatus(validation.isValid ? 'valid' : 'issues')
       } catch {
-        setMessage('Draft generated, but validation could not be loaded.')
+        toast.error('Draft generated, but validation could not be loaded.')
       }
 
       toast.dismiss(toastId)
@@ -2056,7 +2015,7 @@ function WorkspaceApp({ user, onLogout }) {
                         aria-label="Search course offerings by code or title"
                         placeholder="Search by course code or title"
                         value={search}
-                        onChange={(e) => setSearch(e.target.value)}
+                        onChange={(e) => { setSearch(e.target.value); setOfferingPage(1) }}
                       />
                       <div className="offering-selection-summary">
                         <span><strong>{selectedOfferingIds.length}</strong> selected · {offerings.length} matching</span>
@@ -2117,15 +2076,15 @@ function WorkspaceApp({ user, onLogout }) {
                       <p className="offering-range" aria-live="polite">Showing {offeringRangeStart}–{offeringRangeEnd} of {sortedOfferings.length} {sortedOfferings.length === 1 ? 'course' : 'courses'}</p>
                       <div className="offering-pagination-controls">
                         <label className="offering-page-size">Rows per page
-                          <select aria-label="Courses per page" value={offeringPageSize} onChange={(event) => setOfferingPageSize(Number(event.target.value))}>
+                          <select aria-label="Courses per page" value={offeringPageSize} onChange={(event) => { setOfferingPageSize(Number(event.target.value)); setOfferingPage(1) }}>
                             {[5, 10, 25, 50].map((size) => <option key={size} value={size}>{size}</option>)}
                           </select>
                         </label>
-                        <button type="button" onClick={() => setOfferingPage((page) => Math.max(1, page - 1))} disabled={offeringPage <= 1} aria-label="Previous course page">Previous</button>
+                        <button type="button" onClick={() => setOfferingPage((page) => Math.max(1, page - 1))} disabled={currentOfferingPage <= 1} aria-label="Previous course page">Previous</button>
                         <div className="offering-page-numbers" aria-label="Course pages">
-                          {Array.from({ length: offeringPageCount }, (_, index) => index + 1).map((page) => <button type="button" key={page} onClick={() => setOfferingPage(page)} aria-label={`Go to page ${page}`} aria-current={offeringPage === page ? 'page' : undefined}>{page}</button>)}
+                          {Array.from({ length: offeringPageCount }, (_, index) => index + 1).map((page) => <button type="button" key={page} onClick={() => setOfferingPage(page)} aria-label={`Go to page ${page}`} aria-current={currentOfferingPage === page ? 'page' : undefined}>{page}</button>)}
                         </div>
-                        <button type="button" onClick={() => setOfferingPage((page) => Math.min(offeringPageCount, page + 1))} disabled={offeringPage >= offeringPageCount} aria-label="Next course page">Next</button>
+                        <button type="button" onClick={() => setOfferingPage((page) => Math.min(offeringPageCount, page + 1))} disabled={currentOfferingPage >= offeringPageCount} aria-label="Next course page">Next</button>
                       </div>
                     </div>}
                   </div>

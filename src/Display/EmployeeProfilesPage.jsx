@@ -40,7 +40,7 @@ function EmployeeProfilesPage({ onSelectProfile }) {
       })
       .catch(() => {
         if (!isCurrent) return
-        setSource(profiles.length > 0
+        setSource(readLocalProfiles().length > 0
           ? 'Showing locally saved profiles. Connect the backend to load all employees.'
           : 'Backend unavailable. Showing an example row.')
       })

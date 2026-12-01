@@ -36,7 +36,7 @@ function CourseInputsPage() {
       })
       .catch(() => {
         if (!isCurrent) return
-        setNotice(courseInputs.length > 0
+        setNotice(readLocalInputs().length > 0
           ? 'Showing locally saved course inputs. Connect the backend to sync the list.'
           : 'Backend unavailable. Add entries to build this list.')
       })
