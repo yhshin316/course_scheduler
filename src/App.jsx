@@ -5,6 +5,7 @@ import WorkspaceFooter from './components/workspace/WorkspaceFooter.jsx'
 import WorkspaceHeader from './components/workspace/WorkspaceHeader.jsx'
 import WorkspaceSidebar from './components/workspace/WorkspaceSidebar.jsx'
 import SemesterManagement from './components/workspace/SemesterManagement.jsx'
+import InstructorAvailabilityEditor from './components/workspace/InstructorAvailabilityEditor.jsx'
 import StatCard from './components/workspace/StatCard.jsx'
 import WorkflowProgress from './components/workspace/WorkflowProgress.jsx'
 import { clearSession, getSessionToken, getSessionUser, logout } from './services/authService.js'
@@ -405,19 +406,76 @@ function WorkspaceApp({ user, onLogout }) {
   }
 
   function toggleInstructorAvailability(instructorId, selection) {
+    const selected = instructorAvailabilityDraft[instructorId] || []
+    const isRemoving = selected.includes(selection)
     setInstructorAvailabilityDraft((current) => {
-      const selected = current[instructorId] || []
-      return { ...current, [instructorId]: selected.includes(selection) ? selected.filter((item) => item !== selection) : [...selected, selection] }
+      const currentSelection = current[instructorId] || []
+      return { ...current, [instructorId]: isRemoving ? currentSelection.filter((item) => item !== selection) : [...currentSelection, selection] }
     })
+    if (isRemoving && !selection.startsWith('Asynchronous ')) {
+      setInstructorSettingsDraft((current) => {
+        const settings = current[instructorId] || {}
+        return {
+          ...current,
+          [instructorId]: {
+            ...settings,
+            preferredTimeBlocks: (settings.preferredTimeBlocks || []).filter((item) => item !== selection),
+          },
+        }
+      })
+    }
   }
 
   function updateInstructorSettings(instructorId, key, value) {
     setInstructorSettingsDraft((current) => ({ ...current, [instructorId]: { ...(current[instructorId] || {}), [key]: value } }))
   }
 
-  function toggleInstructorSettingList(instructorId, key, value) {
-    const selected = instructorSettingsDraft[instructorId]?.[key] || []
-    updateInstructorSettings(instructorId, key, selected.includes(value) ? selected.filter((item) => item !== value) : [...selected, value])
+  function toggleInstructorPreferredTime(instructorId, day, timeBlock) {
+    const selection = `${day} ${timeBlock}`
+    setInstructorSettingsDraft((current) => {
+      const settings = current[instructorId] || {}
+      const preferredDays = settings.preferredDays || []
+      const preferredTimeBlocks = settings.preferredTimeBlocks || []
+      const isDayPreference = preferredDays.includes(day)
+
+      if (isDayPreference) {
+        const dayAvailability = (instructorAvailabilityDraft[instructorId] || [])
+          .filter((item) => item.startsWith(`${day} `))
+        const normalizedPreferences = new Set([...preferredTimeBlocks, ...dayAvailability])
+        normalizedPreferences.delete(selection)
+        return {
+          ...current,
+          [instructorId]: {
+            ...settings,
+            preferredDays: preferredDays.filter((item) => item !== day),
+            preferredTimeBlocks: [...normalizedPreferences],
+          },
+        }
+      }
+
+      return {
+        ...current,
+        [instructorId]: {
+          ...settings,
+          preferredTimeBlocks: preferredTimeBlocks.includes(selection)
+            ? preferredTimeBlocks.filter((item) => item !== selection)
+            : [...preferredTimeBlocks, selection],
+        },
+      }
+    })
+  }
+
+  function toggleInstructorPreferredCourse(instructorId, course) {
+    const normalizedCourse = course.toLowerCase()
+    const currentCourses = String(instructorSettingsDraft[instructorId]?.preferredCourses ?? '')
+      .split(',')
+      .map((item) => item.trim())
+      .filter(Boolean)
+    const hasCourse = currentCourses.some((item) => item.toLowerCase() === normalizedCourse)
+    const nextCourses = hasCourse
+      ? currentCourses.filter((item) => item.toLowerCase() !== normalizedCourse)
+      : [...currentCourses, course]
+    updateInstructorSettings(instructorId, 'preferredCourses', nextCourses.join(', '))
   }
 
   async function saveInstructorAvailability(instructor) {
@@ -440,8 +498,10 @@ function WorkspaceApp({ user, onLogout }) {
         instructors: current.instructors.map((item) => (item.id || item._id) === instructorId ? { ...item, semesterAvailableBlocks: saved.availableBlocks, semesterMaximumCourseLoad: saved.maximumCourseLoad, semesterPreferredCourses: saved.preferredCourses, semesterPreferredDays: saved.preferredDays, semesterPreferredTimeBlocks: saved.preferredTimeBlocks } : item),
       }))
       toast.success(`${instructor.name || 'Instructor'} availability saved for ${semester}.`)
+      return true
     } catch (error) {
       toast.error(`Could not save instructor availability: ${error.message}`)
+      return false
     } finally {
       setSavingInstructorAvailabilityId(null)
     }
@@ -1914,8 +1974,12 @@ function WorkspaceApp({ user, onLogout }) {
                     <div className="instructor-grid">
                       {filteredInstructors.map((item) => {
                         const instructorId = item.id || item._id
-                        const qualifiedCourses = Array.isArray(item.qualifiedCourses) ? item.qualifiedCourses : (item.qualifiedCourses ? [item.qualifiedCourses] : [])
-                        const preferredCourses = Array.isArray(item.preferredCourses) ? item.preferredCourses : (item.preferredCourses ? [item.preferredCourses] : [])
+                        const settings = instructorSettingsDraft[instructorId] ?? {
+                          maximumCourseLoad: item.semesterMaximumCourseLoad ?? item.maximumCourseLoad ?? 2,
+                          preferredCourses: (item.semesterPreferredCourses ?? item.preferredCourses ?? []).join(', '),
+                          preferredDays: item.semesterPreferredDays ?? [],
+                          preferredTimeBlocks: item.semesterPreferredTimeBlocks ?? [],
+                        }
                         const availableBlocks = instructorAvailabilityDraft[instructorId] || []
                         const initials = (item.name || 'Instructor').split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join('').toUpperCase()
                         return (
@@ -1923,48 +1987,22 @@ function WorkspaceApp({ user, onLogout }) {
                             <div className="instructor-card-head">
                               <span className="instructor-avatar" aria-hidden="true">{initials}</span>
                               <div className="instructor-identity"><h3>{item.name || 'Unnamed instructor'}</h3><span>{item.email || 'Email not provided'}</span></div>
-                              <div className="load-badge"><strong>{item.semesterMaximumCourseLoad ?? item.maximumCourseLoad ?? '—'}</strong><small>max courses</small></div>
                             </div>
-                            <div className="instructor-card-section">
-                              <span className="instructor-section-label">QUALIFIED COURSES</span>
-                              {qualifiedCourses.length ? <div className="instructor-tags">{qualifiedCourses.map((course) => <span className="instructor-tag" key={course}>{course}</span>)}</div> : <p className="instructor-missing">No course qualifications listed</p>}
-                            </div>
-                            <div className="instructor-card-section preferred-courses-section">
-                              <span className="instructor-section-label">PREFERRED COURSES</span>
-                              {(item.semesterPreferredCourses ?? preferredCourses).length ? <div className="instructor-tags preferred-course-tags">{(item.semesterPreferredCourses ?? preferredCourses).map((course) => <span className="instructor-tag" key={course}>{course}</span>)}</div> : <p className="instructor-missing">No preferred courses listed for {semester}</p>}
-                            </div>
-                            <div className="instructor-semester-settings">
-                              <label>Maximum course load<input type="number" min="0" value={instructorSettingsDraft[instructorId]?.maximumCourseLoad ?? 2} onChange={(event) => updateInstructorSettings(instructorId, 'maximumCourseLoad', event.target.value)} /></label>
-                              <label>Preferred courses<input value={instructorSettingsDraft[instructorId]?.preferredCourses ?? ''} placeholder="CSI 503, CSI 508" onChange={(event) => updateInstructorSettings(instructorId, 'preferredCourses', event.target.value)} /></label>
-                              <fieldset><legend>Preferred days</legend>{days.map((day) => <label key={day}><input type="checkbox" checked={(instructorSettingsDraft[instructorId]?.preferredDays || []).includes(day)} onChange={() => toggleInstructorSettingList(instructorId, 'preferredDays', day)} />{day}</label>)}</fieldset>
-                              <fieldset><legend>Preferred day and time</legend>{days.flatMap((day) => enabledInstructorBlocks.filter((block) => block.category !== 'Asynchronous').map((block) => {
-                                const selection = `${day} ${block.timeBlock}`
-                                return <label key={selection}><input type="checkbox" checked={(instructorSettingsDraft[instructorId]?.preferredTimeBlocks || []).includes(selection)} onChange={() => toggleInstructorSettingList(instructorId, 'preferredTimeBlocks', selection)} />{day} · {block.label}</label>
-                              }))}</fieldset>
-                            </div>
-                            <div className="instructor-card-section availability-section">
-                              <span className="instructor-section-label">{semester.toUpperCase()} AVAILABILITY</span>
-                              {enabledInstructorBlocks.length ? (
-                                <details className="instructor-availability-disclosure">
-                                  <summary>Choose days and blocks <span>{availableBlocks.length} selected</span></summary>
-                                  <div className="instructor-availability-grid">
-                                    {[...days, 'Asynchronous'].map((day) => {
-                                      const dayBlocks = enabledInstructorBlocks.filter((block) => block.category === 'Asynchronous' ? day === 'Asynchronous' : day !== 'Asynchronous')
-                                      return dayBlocks.length ? (
-                                        <fieldset className="instructor-availability-day" key={day}>
-                                          <legend>{day}</legend>
-                                          {dayBlocks.map((block) => {
-                                            const selection = `${day} ${block.timeBlock}`
-                                            return <label key={block.timeBlock}><input type="checkbox" checked={availableBlocks.includes(selection)} onChange={() => toggleInstructorAvailability(instructorId, selection)} /><span>{block.label} <small>{block.category === 'Normal' ? 'Daytime' : block.category}</small></span></label>
-                                          })}
-                                        </fieldset>
-                                      ) : null
-                                    })}
-                                  </div>
-                                </details>
-                              ) : <p className="instructor-missing">Enable at least one approved block in University Blocks before setting availability.</p>}
-                              <button className="save-instructor-availability" type="button" onClick={() => saveInstructorAvailability(item)} disabled={workspaceLoading || savingInstructorAvailabilityId === instructorId}>{savingInstructorAvailabilityId === instructorId ? 'Saving availability…' : `Save availability for ${semester}`}</button>
-                            </div>
+                            <InstructorAvailabilityEditor
+                              instructor={item}
+                              settings={settings}
+                              availableBlocks={availableBlocks}
+                              weekdays={days}
+                              scheduleBlocks={enabledInstructorBlocks}
+                              semester={semester}
+                              isSaving={savingInstructorAvailabilityId === instructorId}
+                              isDisabled={workspaceLoading}
+                              onUpdateSetting={(key, value) => updateInstructorSettings(instructorId, key, value)}
+                              onToggleAvailability={(selection) => toggleInstructorAvailability(instructorId, selection)}
+                              onTogglePreferredTime={(day, timeBlock) => toggleInstructorPreferredTime(instructorId, day, timeBlock)}
+                              onTogglePreferredCourse={(course) => toggleInstructorPreferredCourse(instructorId, course)}
+                              onSave={() => saveInstructorAvailability(item)}
+                            />
                           </article>
                         )
                       })}
