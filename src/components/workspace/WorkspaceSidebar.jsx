@@ -77,7 +77,6 @@ export default function WorkspaceSidebar({
       <div className="connection">
         <i className={isConnected ? 'online' : ''} />
         {isConnected ? 'API connected' : 'API not connected'}
-        <small>Team D · Delta</small>
       </div>
     </aside>
   )

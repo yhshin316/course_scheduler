@@ -2249,10 +2249,9 @@ function WorkspaceApp({ user, onLogout }) {
                   </div>
                   <details className="import-format-guide">
                     <summary>Sample format and column guide</summary>
-                    <p>Download CSV examples below, or use one Excel workbook with sheets named <b>CourseOfferings</b>, <b>Instructors</b>, <b>InstructorAvailability</b>, <b>Rooms</b>, and <b>Constraints</b>. The selected semester ({semester}) is applied to courses and availability. RoomAvailability remains an optional extra sheet. Manage university scheduling blocks in Schedule Settings.</p>
+                    <p>Download Excel workbook with sheets named <b>CourseOfferings</b>, <b>Instructors</b>, <b>InstructorAvailability</b>, <b>Rooms</b>, and <b>Constraints</b>. The selected semester ({semester}) is applied to courses and availability. RoomAvailability remains an optional extra sheet. Manage university scheduling blocks in Schedule Settings.</p>
                     <div className="import-template-buttons">
                       <a className="sample-workbook-download" href="/Sample.ScheduleSpark.xlsx" download>Download Excel sample</a>
-                      {['Courses', 'Instructors', 'Rooms', 'InstructorAvailability', 'RoomAvailability', 'Constraints'].map((kind) => <button type="button" key={kind} onClick={() => downloadImportCsvTemplate(kind)}>Download {kind.replace(/([a-z])([A-Z])/g, '$1 $2')} CSV</button>)}
                     </div>
                     <div className="import-format-notes">
                     <p><b>CourseOfferings:</b> Semester, CourseCode, CourseTitle, Credits, HistoricalEnrollment, PredictedEnrollment, NumberOfSections, RequiredEquipment, CrossListedWith, CoLocationGroup, InstructorEmail, RoomNumber</p>
