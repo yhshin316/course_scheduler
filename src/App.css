@@ -724,9 +724,11 @@ footer span {
 }
 
 .edit-modal {
-  width: min(980px, 100%);
-  max-height: min(90dvh, 900px);
+  width: min(1040px, 100%);
+  max-height: min(88dvh, 860px);
   overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
   background: #ffffff;
   border-radius: 18px;
   box-shadow: 0 24px 80px rgba(0, 0, 0, 0.28);
@@ -769,12 +771,16 @@ footer span {
 }
 
 .edit-modal-header {
+  position: sticky;
+  top: 0;
+  z-index: 3;
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: 20px;
-  padding: 28px 30px 20px;
+  padding: 22px 30px 17px;
   border-bottom: 1px solid #e5edf1;
+  background: linear-gradient(110deg, #fff 55%, #faf7fc);
 }
 
 .edit-modal-header h2 {
@@ -792,7 +798,7 @@ footer span {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 8px 14px;
-  margin: 18px 30px 0;
+  margin: 14px 30px 0;
   padding: 13px 15px;
   border: 1px solid #e3ecef;
   border-radius: 10px;
@@ -806,6 +812,15 @@ footer span {
 .edit-decision-panel { display: grid; gap: 16px; padding: 0 30px 22px; }
 .edit-decision-columns { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 .edit-decision-columns > div, .edit-live-validation, .edit-recommendations { min-width: 0; padding: 14px; border: 1px solid #e2eaed; border-radius: 12px; background: #fbfcfd; }
+.edit-guidance-disclosure { min-width: 0; padding: 0; border: 0; border-radius: 0; background: transparent; }
+.edit-guidance-disclosure > summary { display: flex; align-items: center; justify-content: space-between; gap: 10px; color: #29495e; font-size: 12px; font-weight: 750; cursor: pointer; list-style: none; }
+.edit-guidance-disclosure > summary::-webkit-details-marker { display: none; }
+.edit-guidance-disclosure > summary::before { content: '›'; color: var(--ualbany-purple); font-size: 18px; line-height: 12px; transition: transform .15s ease; }
+.edit-guidance-disclosure[open] > summary::before { transform: rotate(90deg); }
+.edit-guidance-disclosure > summary span { margin-left: auto; color: #708391; font-size: 10px; font-weight: 600; }
+.edit-guidance-disclosure > summary:focus-visible { outline: 3px solid rgba(70,22,107,.16); outline-offset: 3px; border-radius: 4px; }
+.edit-decision-columns .edit-guidance-disclosure { padding: 10px 11px; border: 1px solid #e0e8ec; border-radius: 9px; background: #fff; }
+.edit-decision-columns .edit-guidance-disclosure[open] { margin-top: 8px; }
 .edit-decision-panel h3 { margin: 0 0 10px; color: #17324d; font-size: 13px; }
 .edit-decision-row { display: grid; gap: 4px; padding: 9px 0; border-top: 1px solid #edf1f3; color: #5c7281; font-size: 10px; line-height: 1.45; overflow-wrap: anywhere; }
 .edit-decision-row strong { color: #25455b; font-size: 11px; }
@@ -819,6 +834,7 @@ footer span {
 .edit-decision-notice p { margin: 4px 0; }
 .edit-recommendations { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; }
 .edit-recommendations h3, .edit-recommendations > p { grid-column: 1 / -1; }
+.edit-recommendations > summary { grid-column: 1 / -1; }
 .edit-recommendation { display: grid; gap: 5px; align-content: start; padding: 11px; border: 1px solid #d9e7e9; border-radius: 10px; background: #f2f9f8; color: #506a76; text-align: left; cursor: pointer; }
 .edit-recommendation:hover { border-color: #68a8a8; background: #e8f5f3; }
 .edit-recommendation strong { color: #174d5b; font-size: 11px; }
@@ -861,13 +877,13 @@ footer span {
 .edit-fields {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 18px;
-  padding: 26px 30px;
+  gap: 15px 18px;
+  padding: 20px 30px;
 }
 .meeting-pattern-fieldset { grid-column: 1 / -1; display: grid; gap: 12px; min-width: 0; margin: 0; padding: 14px 16px; border: 1px solid #d7e5e8; border-radius: 12px; background: #f7fbfb; color: #35566f; }
 .meeting-pattern-fieldset legend { padding: 0 5px; font-size: 13px; font-weight: 700; }
 .meeting-pattern-options, .meeting-day-options { display: flex; flex-wrap: wrap; gap: 8px; }
-.meeting-pattern-option { padding: 7px 12px; border: 1px solid #cadde2; border-radius: 999px; background: #fff; color: #35566f; font: inherit; font-size: 12px; cursor: pointer; }
+.meeting-pattern-option { min-height: 34px; padding: 7px 12px; border: 1px solid #cadde2; border-radius: 999px; background: #fff; color: #35566f; font: inherit; font-size: 12px; font-weight: 650; cursor: pointer; transition: background .15s ease, border-color .15s ease, color .15s ease; }
 .meeting-pattern-option:hover, .meeting-pattern-option.is-selected { border-color: #4e207a; background: #f1eafa; color: #4e207a; }
 .meeting-day-options label { display: inline-flex; align-items: center; gap: 6px; padding: 6px 9px; border: 1px solid #dce7ea; border-radius: 8px; background: #fff; font-size: 12px; cursor: pointer; }
 .meeting-pattern-fieldset small { color: #627b89; font-size: 11px; }
@@ -898,6 +914,9 @@ footer span {
 .edit-fields select:focus-visible { outline: 3px solid #006b78; outline-offset: 2px; }
 
 .modal-footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 3;
   display: flex;
   justify-content: flex-end;
   gap: 12px;
@@ -1106,6 +1125,7 @@ footer span {
   .edit-modal-header { padding-top: 20px; }
   .edit-modal-header h2 { font-size: 21px; }
   .edit-fields { gap: 14px; }
+  .current-assignment { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-inline: 20px; }
   .modal-footer { position: sticky; bottom: 0; background: #fff; }
   .modal-footer button { min-height: 44px; }
   .schedule-panel { padding: 16px; }
@@ -1657,6 +1677,93 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--ualbany-purple
 .instructor-availability-disclosure > summary::before { color: var(--ualbany-purple); }
 .instructor-availability-day input { accent-color: var(--ualbany-purple); }
 
+/* Keep the weekly schedule readable and give asynchronous courses their own lane. */
+.calendar { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; }
+.day { min-height: 245px; border-radius: 12px; box-shadow: 0 2px 8px rgba(37, 31, 47, .035); }
+.day h3 { min-height: 52px; padding: 12px 14px; font-size: 13px; }
+.day-count { min-width: 26px; height: 26px; border-radius: 8px; font-size: 11px; }
+.course { width: calc(100% - 20px); margin: 10px; padding: 13px; gap: 8px; border-radius: 10px; }
+.course-topline { align-items: flex-start; gap: 8px; }
+.course-topline b { min-width: 0; overflow-wrap: anywhere; font-size: 13px; }
+.course-kind { flex: 0 0 auto; padding: 4px 8px; font-size: 10px; }
+.course-time { font-size: 12px; line-height: 1.4; }
+.course .course-meta { font-size: 11px; line-height: 1.45; overflow-wrap: anywhere; }
+.course-hint { margin-top: 3px; padding-top: 8px; font-size: 10px; }
+.day-empty { padding: 24px 12px; color: #718391; font-size: 11px; }
+.async-schedule { margin-top: 16px; padding: 16px; border: 1px solid #e4dfe8; border-radius: 12px; background: #fcfafc; }
+.async-schedule-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 12px; border-bottom: 1px solid #eee8f1; }
+.async-schedule-heading h3 { margin: 3px 0; color: var(--ualbany-purple); font-size: 14px; }
+.async-schedule-heading p { margin: 0; color: #657986; font-size: 11px; }
+.async-course-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+.async-course-grid .course { width: auto; margin: 10px 0 0; }
+@media (max-width: 780px) {
+  .calendar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .async-course-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 600px) {
+  .calendar, .async-course-grid { grid-template-columns: minmax(0, 1fr); }
+  .day { min-height: 0; }
+  .day-empty { padding: 15px 10px; }
+  .async-schedule { padding: 13px; }
+}
+
+/* Assignment editor: select the recurring time first, then assign its resources. */
+.edit-fields { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.meeting-pattern-fieldset { order: 0; }
+.assignment-time-field { order: 1; }
+.assignment-instructor-field { order: 2; }
+.assignment-room-field { order: 3; }
+.edit-recommendations > summary { padding: 2px 0; }
+@media (max-width: 600px) {
+  .edit-fields { grid-template-columns: minmax(0, 1fr); }
+}
+
+.course-color-note { display: flex; align-items: center; gap: 8px; margin: 14px 0 10px; color: #617687; font-size: 11px; }
+.course-color-dots { display: inline-flex; gap: 3px; }
+.course-color-dots i { width: 9px; height: 9px; border-radius: 50%; background: #a9d7b4; }
+.course-color-dots i:nth-child(2) { background: #c9b2dd; }
+.course-color-dots i:nth-child(3) { background: #f0cb8c; }
+.course[class*="course-color-"] { background: var(--course-card-bg); border-color: var(--course-card-border); border-left: 4px solid var(--course-card-accent); }
+.course[class*="course-color-"] .course-time,
+.course[class*="course-color-"] .course-hint { color: var(--course-card-text); }
+.course[class*="course-color-"] .course-kind { background: var(--course-card-badge); color: var(--course-card-text); }
+.course[class*="course-color-"] .course-meta { color: var(--course-card-muted); }
+.course[class*="course-color-"]:hover { border-color: var(--course-card-accent); }
+.course-color-mint { --course-card-bg: #eff8f0; --course-card-border: #c6e2cc; --course-card-accent: #72ad7e; --course-card-badge: #dcefe0; --course-card-text: #315e3b; --course-card-muted: #54745b; }
+.course-color-sky { --course-card-bg: #eff6fb; --course-card-border: #c8dceb; --course-card-accent: #75a5c6; --course-card-badge: #dcebf5; --course-card-text: #315c78; --course-card-muted: #55758a; }
+.course-color-lavender { --course-card-bg: #f5f0f9; --course-card-border: #dfd1eb; --course-card-accent: #9b79b5; --course-card-badge: #e9def1; --course-card-text: #5a3c70; --course-card-muted: #756183; }
+.course-color-peach { --course-card-bg: #fff5ec; --course-card-border: #f0d6bf; --course-card-accent: #d29a69; --course-card-badge: #f8e5d3; --course-card-text: #78502f; --course-card-muted: #8b6b4f; }
+.course-color-butter { --course-card-bg: #fff9e9; --course-card-border: #ecdfb4; --course-card-accent: #c6a84d; --course-card-badge: #f5edcc; --course-card-text: #6b581d; --course-card-muted: #807243; }
+.course-color-rose { --course-card-bg: #fcf0f1; --course-card-border: #eccfd3; --course-card-accent: #c9848c; --course-card-badge: #f4dfe2; --course-card-text: #763f49; --course-card-muted: #8b6269; }
+.course-color-aqua { --course-card-bg: #edf8f7; --course-card-border: #c4e2df; --course-card-accent: #63a49e; --course-card-badge: #d8eeeb; --course-card-text: #2f625d; --course-card-muted: #507873; }
+.course-color-sage { --course-card-bg: #f2f6ed; --course-card-border: #d7e2c9; --course-card-accent: #91a96c; --course-card-badge: #e4ecd9; --course-card-text: #4c6035; --course-card-muted: #687b55; }
+.course-color-blue { --course-card-bg: #eff2fa; --course-card-border: #d0d7eb; --course-card-accent: #7e8fbd; --course-card-badge: #e0e5f3; --course-card-text: #465579; --course-card-muted: #667493; }
+.course-color-plum { --course-card-bg: #f7eff5; --course-card-border: #e8d0e0; --course-card-accent: #b57c9f; --course-card-badge: #f0dfeb; --course-card-text: #704560; --course-card-muted: #876879; }
+.course-color-citrus { --course-card-bg: #f4f8e9; --course-card-border: #dce6bd; --course-card-accent: #9eaf5f; --course-card-badge: #e8efcf; --course-card-text: #596532; --course-card-muted: #727e4e; }
+.course-color-coral { --course-card-bg: #fff1ed; --course-card-border: #f0d0c7; --course-card-accent: #d08773; --course-card-badge: #f8e0d9; --course-card-text: #78473b; --course-card-muted: #8e655b; }
+.course-color-periwinkle { --course-card-bg: #f0f3fb; --course-card-border: #d4dcef; --course-card-accent: #8297c7; --course-card-badge: #e1e8f6; --course-card-text: #465b83; --course-card-muted: #66789c; }
+.edit-availability-status { display: inline-flex; align-items: center; gap: 7px; color: #687b87; font-weight: 650; }
+.edit-availability-status i { display: inline-block; flex: 0 0 8px; width: 8px; height: 8px; border-radius: 50%; background: #9aa8af; }
+.edit-availability-status.is-available { color: #2e6841; }
+.edit-availability-status.is-available i { background: #2e9b55; box-shadow: 0 0 0 3px #e4f4e8; }
+.edit-availability-status.is-busy { color: #8a5b20; }
+.edit-availability-status.is-busy i { background: #d49a37; box-shadow: 0 0 0 3px #fbf0d9; }
+.edit-availability-status.is-unavailable i { background: #9aa8af; }
+.edit-chip-set { display: grid; gap: 6px; min-width: 0; }
+.edit-chip-label { color: #536d7e; font-size: 9px; font-weight: 800; letter-spacing: .55px; text-transform: uppercase; }
+.edit-chips { display: flex; flex-wrap: wrap; gap: 5px; min-width: 0; }
+.edit-info-chip { display: inline-flex; align-items: center; max-width: 100%; min-height: 23px; padding: 4px 8px; border: 1px solid #dbe5e9; border-radius: 6px; background: #f7fafb; color: #405b6d; font-size: 9px; font-weight: 650; line-height: 1.3; overflow-wrap: anywhere; }
+.preferred-course-chip { border-color: #dfd1eb; background: #f5f0f9; color: #5a3c70; }
+.availability-chip { border-color: #cce4d1; background: #eff8f0; color: #315e3b; }
+.edit-decision-row.room { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.edit-decision-row.room > strong { min-width: 0; }
+.edit-decision-row.room .edit-availability-status { flex: 0 0 auto; white-space: nowrap; }
+@media (max-width: 520px) {
+  .edit-decision-row.room { align-items: flex-start; flex-direction: column; gap: 6px; }
+}
+.course-badges { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 7px; }
+.course-conflict-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #c83e46; box-shadow: 0 0 0 3px #f9e5e6; }
+
 /* Unified instructor availability and preference editor */
 .instructor-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; max-width: 1200px; margin-inline: auto; }
 .instructor-card { grid-column: auto; width: 100%; max-width: none; margin-inline: auto; padding: 16px; }
@@ -1876,7 +1983,8 @@ html { scroll-behavior: smooth; }
   height: 15px;
   border: 1px solid rgba(255,255,255,.8);
   border-radius: 999px;
-  background: #fff;
+  background: rgba(255,255,255,.97);
+  backdrop-filter: blur(8px);
 }
 .constraint-toggle > span::after {
   top: 1px;
